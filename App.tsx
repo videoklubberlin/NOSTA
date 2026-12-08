@@ -203,6 +203,18 @@ function HomeBoards({ today, player, group }: { today: Date; player: Player; gro
   );
 }
 
+// Hinweis für den Kronenträger, warum plötzlich alles so höfisch klingt
+function KingNotice() {
+  const king = useContext(KingCtx);
+  if (!king) return null;
+  return (
+    <View style={[s.card, { borderWidth: 1.5, borderColor: C.gold }]}>
+      <Text style={s.kicker}>Hofmitteilung</Text>
+      <Text style={s.body}>Da Eure Geschätztheit derzeit die meisten Punkte im ganzen Reich hält, gebührt Euch die Krone. Der Hofstaat redet Euch deshalb bis auf Weiteres nur noch mit der gebotenen Ehrfurcht an. Sobald ein anderer mehr Punkte hat, ist es damit vorbei, und Ihr seid wieder gemeines Volk.</Text>
+    </View>
+  );
+}
+
 function Logo({ claim = true }: { claim?: boolean }) {
   const leadersNow = useContext(LeadersCtx);
   const king = useContext(KingCtx) && leadersNow.length === 0; // Testgruppen: Krone über dem Schriftzug
@@ -311,6 +323,7 @@ function Home({ today, group, count, answered, onStart, onAdmin, adminLabel, tie
         <Pressable onPress={onLogout}><Text style={s.userLink}>{king ? 'Abdanken' : 'Abmelden'}</Text></Pressable>
       </View>
       <Logo />
+      <KingNotice />
       <View style={s.card}>
         <Text style={s.kicker}>{dateText} · Edition Deutschland · {group.name}</Text>
         <Text style={s.h1}>{`${total.toLocaleString('de-DE')} Menschen haben heute Geburtstag.`}</Text>
