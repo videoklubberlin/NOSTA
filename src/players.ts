@@ -47,12 +47,14 @@ export async function savePlayer(p: Player | null, pw = '') {
 
 // Gruppen: jede mit eigenen Tipps, eigener ewiger Rangliste, eigener Redaktion
 export type GroupId = 'mellon' | 'lusanero';
-export type Group = { id: GroupId; name: string; members: Player[]; start: Partial<Record<Player, number>>; from: string };
+export type Group = { id: GroupId; name: string; members: Player[]; start: Partial<Record<Player, number>>; from: string; gate?: string };
 export const GROUPS: Record<GroupId, Group> = {
   // Season Zero: Punktestand aus der Zeit vor der App. Der 8.12.2026 wurde noch klassisch gespielt.
-  mellon: { id: 'mellon', name: 'MELLON 2000', members: ['Robin', 'Nik', 'Flo'], start: { Flo: 99, Robin: 98, Nik: 97 }, from: '2026-12-09' },
-  lusanero: { id: 'lusanero', name: 'LUSANERO', members: ['Lukas', 'Sabrina', 'Nele', 'Robin'], start: {}, from: '2026-12-08' },
+  // gate: Hash des Gruppen-Passworts („freund“)
+  lusanero: { id: 'lusanero', name: 'LUSANERO', members: ['Lukas', 'Sabrina', 'Nele'], start: {}, from: '2026-12-08' },
+  mellon: { id: 'mellon', name: 'MELLON 2000', members: ['Robin', 'Nik', 'Flo'], start: { Flo: 99, Robin: 98, Nik: 97 }, from: '2026-12-09', gate: 'w8gae9' },
 };
+export const checkGroupPassword = (g: GroupId, pw: string) => !GROUPS[g].gate || hash(normalize(pw)) === GROUPS[g].gate;
 export const groupsOf = (p: Player): GroupId[] => (Object.keys(GROUPS) as GroupId[]).filter((g) => GROUPS[g].members.includes(p));
 
 const GKEY = 'nosta:group';

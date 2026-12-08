@@ -12,7 +12,7 @@ import { useEditor } from './src/editor';
 import Tiebreak from './src/Tiebreak';
 import birthdays from './src/data/birthdays.json';
 import { Eternal, TipsBox, useAllResults } from './src/Social';
-import { checkPassword, Group, GroupId, GROUPS, groupsOf, loadGroup, loadPlayer, Player, PLAYERS, saveGroup, savePlayer } from './src/players';
+import { checkGroupPassword, checkPassword, Group, GroupId, GROUPS, groupsOf, loadGroup, loadPlayer, Player, saveGroup, savePlayer } from './src/players';
 import Admin from './src/Admin';
 import Candles from './src/Candles';
 import Backdrop from './src/Backdrop';
@@ -78,9 +78,7 @@ export default function App() {
     });
   }, [player, gid]);
 
-  const switchGroup = (g: GroupId) => { if (g === gid || !player) return; saveGroup(g); setScreen('loading'); loadRound(false, player, g); };
-
-  const login = (who: Player, pw: string) => { savePlayer(who, pw); setPlayer(who); setScreen('loading'); loadRound(false, who); };
+  const login = (who: Player, pw: string, g: GroupId) => { saveGroup(g); savePlayer(who, pw); setPlayer(who); setScreen('loading'); loadRound(false, who, g); };
   const logout = () => { savePlayer(null); setPlayer(null); setScreen('login'); };
 
   const startQuestion = useCallback(() => {
@@ -112,8 +110,7 @@ export default function App() {
         <View style={s.wrap}>
           {screen === 'loading' && <Text style={s.soft}>Lade …</Text>}
           {screen === 'login' && <Login onLogin={login} />}
-          {player && (screen === 'home' || screen === 'summary') && <GroupBar player={player} gid={gid} onSwitch={switchGroup} />}
-          {screen === 'home' && player && (
+                    {screen === 'home' && player && (
             <Home today={today} group={group} count={people.length} answered={result.guesses.length} onStart={startQuestion}
               player={player} onLogout={logout}
               onAdmin={canOpenAdmin ? () => setScreen('admin') : undefined}
@@ -149,19 +146,6 @@ export default function App() {
   );
 }
 
-function GroupBar({ player, gid, onSwitch }: { player: Player; gid: GroupId; onSwitch: (g: GroupId) => void }) {
-  const mine = groupsOf(player);
-  return (
-    <View style={s.groupBar}>
-      {mine.map((g) => (
-        <Pressable key={g} onPress={() => onSwitch(g)} style={[s.groupBtn, g === gid && s.groupBtnOn]}>
-          <Text style={[s.groupTxt, g === gid && { color: '#fff' }]}>{GROUPS[g].name}</Text>
-        </Pressable>
-      ))}
-    </View>
-  );
-}
-
 function HomeBoards({ today, player, group }: { today: Date; player: Player; group: Group }) {
   const all = useAllResults(group.id);
   const todayIso = isoDay(today);
@@ -190,30 +174,59 @@ function Logo({ claim = true }: { claim?: boolean }) {
   );
 }
 
-function Login({ onLogin }: { onLogin: (p: Player, pw: string) => void }) {
+function Login({ onLogin }: { onLogin: (p: Player, pw: string, g: GroupId) => void }) {
+  const [g, setG] = useState<GroupId | null>(null);
+  const [gateOk, setGateOk] = useState(false);
+  const [gatePw, setGatePw] = useState('');
   const [who, setWho] = useState<Player | null>(null);
   const [pw, setPw] = useState('');
   const [err, setErr] = useState('');
+  const pick = (id: GroupId) => { setG(id); setWho(null); setPw(''); setErr(''); setGateOk(!GROUPS[id].gate); setGatePw(''); };
+  const openGate = () => {
+    if (g && checkGroupPassword(g, gatePw)) { setGateOk(true); setErr(''); } else setErr('Falsches Gruppen-Passwort.');
+  };
   const submit = () => {
+    if (!g) return;
     if (!who) return setErr('Wer bist du?');
     if (!checkPassword(who, pw)) return setErr('Falsches Passwort. Tipp: dein Alter, ausgeschrieben.');
-    onLogin(who, pw);
+    onLogin(who, pw, g);
   };
   return (
     <View>
       <Logo />
       <View style={s.card}>
-        <Text style={s.h1}>Wer spielt?</Text>
-        <View style={[s.status, { flexWrap: "wrap" }]}>
-          {PLAYERS.map((p) => (
-            <View key={p} style={s.loginCell}><Toggle label={p} active={who === p} color={C.ink} onPress={() => { setWho(p); setErr(''); }} /></View>
+        <Text style={s.h1}>Welche Gruppe?</Text>
+        <View style={s.groupBar}>
+          {(Object.keys(GROUPS) as GroupId[]).map((id) => (
+            <Pressable key={id} onPress={() => pick(id)} style={[s.groupBtn, s.groupBtnBig, g === id && s.groupBtnOn]}>
+              <Text style={[s.groupTxt, g === id && { color: '#fff' }]}>{GROUPS[id].name}</Text>
+            </Pressable>
           ))}
         </View>
-        <Text style={s.ageLabelLeft}>Passwort</Text>
-        <TextInput value={pw} onChangeText={(t) => { setPw(t); setErr(''); }} secureTextEntry autoCapitalize="none" autoCorrect={false}
-          placeholder="dein Alter in Worten" placeholderTextColor={C.soft} style={s.input} onSubmitEditing={submit} />
-        {!!err && <Text style={[s.small, { color: C.flame }]}>{err}</Text>}
-        <Btn label="Anmelden" onPress={submit} disabled={!who || !pw} />
+        {g && !gateOk && (
+          <>
+            <Text style={s.ageLabelLeft}>Passwort der Gruppe</Text>
+            <TextInput value={gatePw} onChangeText={(t) => { setGatePw(t); setErr(''); }} secureTextEntry autoCapitalize="none" autoCorrect={false}
+              placeholder="Gruppen-Passwort" placeholderTextColor={C.soft} style={s.input} onSubmitEditing={openGate} />
+            {!!err && <Text style={[s.small, { color: C.flame }]}>{err}</Text>}
+            <Btn label="Weiter" onPress={openGate} disabled={!gatePw} />
+          </>
+        )}
+        {g && gateOk && (
+          <>
+            <Text style={[s.h2, { marginTop: 18 }]}>Wer spielt?</Text>
+            <View style={[s.status, { flexWrap: 'wrap' }]}>
+              {GROUPS[g].members.map((p) => (
+                <View key={p} style={s.loginCell}><Toggle label={p} active={who === p} color={C.ink} onPress={() => { setWho(p); setErr(''); }} /></View>
+              ))}
+            </View>
+            <Text style={s.ageLabelLeft}>Passwort</Text>
+            <TextInput value={pw} onChangeText={(t) => { setPw(t); setErr(''); }} secureTextEntry autoCapitalize="none" autoCorrect={false}
+              placeholder="dein Alter in Worten" placeholderTextColor={C.soft} style={s.input} onSubmitEditing={submit} />
+            {!!err && <Text style={[s.small, { color: C.flame }]}>{err}</Text>}
+            <Btn label="Anmelden" onPress={submit} disabled={!who || !pw} />
+          </>
+        )}
       </View>
     </View>
   );
@@ -227,7 +240,7 @@ function Home({ today, group, count, answered, onStart, onAdmin, adminLabel, tie
   return (
     <View>
       <View style={s.userBar}>
-        <Text style={s.userTxt}>Hallo {player}</Text>
+        <Text style={s.userTxt}>Hallo {player} <Text style={s.userGroup}>· {group.name}</Text></Text>
         <Pressable onPress={onLogout}><Text style={s.userLink}>Abmelden</Text></Pressable>
       </View>
       <Logo />
@@ -493,6 +506,8 @@ const s = StyleSheet.create({
   loginCell: { width: '31%', flexDirection: 'row' },
   groupBar: { flexDirection: 'row', gap: 8, marginBottom: 10 },
   groupBtn: { flex: 1, borderWidth: 1.5, borderColor: C.ink, borderRadius: R.ctl, paddingVertical: 9, alignItems: 'center' },
+  groupBtnBig: { paddingVertical: 16 },
+  userGroup: { fontWeight: '400', color: C.soft, letterSpacing: 1 },
   groupBtnOn: { backgroundColor: C.ink },
   groupTxt: { fontSize: 13, fontWeight: '600', letterSpacing: 2, color: C.ink },
   toggle: { flex: 1, borderWidth: 1.5, borderColor: C.ink, borderRadius: R.ctl, paddingVertical: 12, alignItems: 'center' },

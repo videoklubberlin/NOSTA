@@ -1,6 +1,6 @@
 -- NOSTA Update 2: Gruppen (MELLON 2000, LUSANERO), neue Spieler,
 -- Redaktion für den Tagessieger und Stechen bei Gleichstand.
--- Einmal komplett im Supabase SQL Editor ausführen. Vorhandene Ergebnisse bleiben erhalten (Gruppe MELLON 2000).
+-- Komplett im Supabase SQL Editor ausführen (darf auch mehrfach laufen). Vorhandene Ergebnisse bleiben erhalten (Gruppe MELLON 2000).
 
 -- Spieler und Gruppen
 alter table public.players add column if not exists groups text[] not null default '{mellon}';
@@ -9,8 +9,7 @@ insert into public.players (player, pass_hashes, editor, groups) values
   ('Sabrina', array['fbbbc9228ea184256d65a5a8f0a3b5a43b9245ed8811bb03df717e85b1921732'], false, '{lusanero}'),
   ('Nele',    array['7f503d710aa9b2b0e46c4a6057b50760ecb9d0a0383fcf4a5d14a443bd5a0334','f3af578b67d507af82f18c343678d20f793332c58df6fa693045f59c2c722337'], false, '{lusanero}')
 on conflict (player) do update set pass_hashes = excluded.pass_hashes, groups = excluded.groups;
-update public.players set groups = '{mellon,lusanero}' where player = 'Robin';
-update public.players set groups = '{mellon}' where player in ('Nik', 'Flo');
+update public.players set groups = '{mellon}' where player in ('Robin', 'Nik', 'Flo');
 
 create or replace function public.in_group(p_player text, p_group text)
 returns boolean language sql stable security definer set search_path = public as $$
