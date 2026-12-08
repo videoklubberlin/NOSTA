@@ -61,9 +61,7 @@ export function useEditor(player: Player | null, group: string, today: Date, all
   if (!player || group !== 'mellon') return { allowed: [], ties: [], refresh, role: null };
   if (inArtifact()) return { allowed: artifactEditor && player === ADMIN && group === 'mellon' ? 'all' : [], ties: [], refresh, role: null };
   const role = rolesFor(player, today, st, all);
-  if (player === ADMIN) {
-    return { allowed: 'all', ties: tiesFor(player, today, st), refresh, role };
-  }
+  // Robin (Admin) bekommt in der App keinen Sonderknopf mehr, er folgt denselben Regeln wie alle
   const allowed: Date[] = [];
   [today, addDays(today, 1)].forEach((d, i) => {
     const s = st[i];
