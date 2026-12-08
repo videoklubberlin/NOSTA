@@ -123,7 +123,8 @@ export const mixScore = (p: Person, views: Views) => Math.log10((views[p.id] ?? 
 export function byRank(list: Person[], views?: Views | null, by: '' | 'views' | 'links' = ''): Person[] {
   const l = [...list];
   if (by === 'links') return l.sort((a, b) => (b.links ?? b.pop ?? 0) - (a.links ?? a.pop ?? 0));
-  if (!views || !Object.keys(views).length) return l.sort((a, b) => rank(b) - rank(a));
+  // Gleichstand immer gleich auflösen (nach ID), damit jedes Handy dieselbe Automatik-Auswahl bekommt
+  if (!views || !Object.keys(views).length) return l.sort((a, b) => rank(b) - rank(a) || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0));
   if (by === 'views') return l.sort((a, b) => (views[b.id] ?? 0) - (views[a.id] ?? 0));
   return l.sort((a, b) => mixScore(b, views) - mixScore(a, views) || rank(b) - rank(a));
 }

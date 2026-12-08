@@ -91,6 +91,14 @@ export default function App() {
     }
   }, [day, today]);
 
+  // Tageswechsel um Mitternacht (Berlin): ist die App noch offen, lädt sie neu, aber nie mitten in einer Frage
+  useEffect(() => {
+    const t = setInterval(() => {
+      if (isoDay(berlinToday()) !== isoDay(today) && screen !== 'question' && screen !== 'reveal' && typeof window !== 'undefined') window.location.reload();
+    }, 30000);
+    return () => clearInterval(t);
+  }, [today, screen]);
+
   // Warten auf die Redaktion: jede Minute neu nachsehen
   useEffect(() => {
     if (screen !== 'home' || people.length > 0 || !player) return;
