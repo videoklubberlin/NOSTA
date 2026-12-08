@@ -7,14 +7,14 @@ import { C, R } from './theme';
 
 export default function LineCounter() {
   const [all, setAll] = useState<PlayerResult[] | null>(null);
-  const [who, setWho] = useState('Alle');
+  const [who, setWho] = useState('Nik');
   const [open, setOpen] = useState<string | null>(null);
   useEffect(() => {
-    Promise.all(['mellon', 'lusanero', 'nitene'].map((g) => loadAllResults(g))).then((l) => setAll(l.flatMap((x) => x ?? [])));
+    loadAllResults('mellon').then((l) => setAll(l ?? []));
   }, []);
   if (!all) return <View style={s.card}><Text style={s.h2}>Spruch-Zähler</Text><Text style={s.small}>Lade …</Text></View>;
-  const players = ['Alle', ...Array.from(new Set(all.map((r) => r.player)))];
-  const usage = usageFrom(all.filter((r) => who === 'Alle' || r.player === who).flatMap((r) => r.guesses ?? []));
+  const players = ['Nik', 'Flo']; // nur die beiden zählen
+  const usage = usageFrom(all.filter((r) => r.player === who).flatMap((r) => r.guesses ?? []));
   return (
     <View style={s.card}>
       <Text style={s.h2}>Spruch-Zähler</Text>
