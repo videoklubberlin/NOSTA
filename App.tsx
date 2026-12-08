@@ -52,7 +52,8 @@ export default function App() {
   const idx = result.guesses.length - 1;
   const allRes = useAllResults(gid);
   // Spitzenreiter-Modus: Anrede „Eure Geschätztheit“ und goldene Oberfläche
-  const king = !!player && leaders(group, allRes, isoDay(today)).includes(player);
+  const kings = leaders(group, allRes, isoDay(today));
+  const king = !!player && kings.includes(player);
   const ed = useEditor(player, gid, today, Array.isArray(allRes) ? allRes : null, editor);
   const allowed = ed.allowed;
   const canOpenAdmin = allowed === 'all' || allowed.length > 0;
@@ -131,6 +132,7 @@ export default function App() {
 
   return (
     <KingCtx.Provider value={king}>
+    <LeadersCtx.Provider value={gid === 'mellon' ? kings : []}>
     <View style={s.root}>
       <StatusBar style="dark" />
       <Backdrop gold={king} />
@@ -171,6 +173,7 @@ export default function App() {
       </ScrollView>
       {intro && <Intro dayIso={day} onDone={() => setIntro(false)} />}
     </View>
+    </LeadersCtx.Provider>
     </KingCtx.Provider>
   );
 }
@@ -193,7 +196,8 @@ function HomeBoards({ today, player, group }: { today: Date; player: Player; gro
 }
 
 function Logo({ claim = true }: { claim?: boolean }) {
-  const king = useContext(KingCtx);
+  const leadersNow = useContext(LeadersCtx);
+  const king = useContext(KingCtx) && leadersNow.length === 0; // Testgruppen: Krone über dem Schriftzug
   return (
     <View style={s.logoWrap}>
       <Text style={[s.presents, king && { marginBottom: 20 }]}>MELLON 2000 presents</Text>
@@ -202,7 +206,17 @@ function Logo({ claim = true }: { claim?: boolean }) {
           {king && <View style={s.logoCrown} pointerEvents="none"><Crown size={40} /></View>}
           <Text style={s.logoText}>NOSTA</Text>
         </View>
-        <View style={s.candles}><Candles size={96} /></View>
+        <View style={s.candles}>
+          <Candles size={96} />
+          {leadersNow.map((p) => {
+            // Flo = Brille (links), Nik = Tolle (Mitte), Robin = Schnurrbart (rechts)
+            const i = ({ Flo: 0, Nik: 1, Robin: 2 } as Record<string, number>)[p];
+            if (i == null) return null;
+            const cx = [24, 60, 96][i] * 0.8;
+            const top = i === 1 ? 6 : 17;
+            return <View key={p} pointerEvents="none" style={{ position: 'absolute', left: cx - 15, top, transform: [{ rotate: i === 1 ? '8deg' : '0deg' }] }}><Crown size={15} /></View>;
+          })}
+        </View>
       </View>
       {claim && <Text style={s.tagline}>Everybody ages. Nobody agrees.</Text>}
     </View>
@@ -486,6 +500,8 @@ function Summary({ people, result, today, onReset, player, group, extra }: { peo
 }
 
 const KingCtx = createContext(false);
+// MELLON: wer führt, bekommt die Krone auf sein Kerzenmännchen im Logo
+const LeadersCtx = createContext<string[]>([]);
 
 function Btn({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
   const king = useContext(KingCtx);

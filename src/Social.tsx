@@ -145,9 +145,12 @@ export function Eternal({ all, todayIso, player, group }: { all: PlayerResult[] 
         <View key={r.p} style={[s.row, i > 0 && s.line]}>
           <Text style={s.rank}>{i + 1}</Text>
           <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
-              <Text style={s.rowName}>{r.p}{r.p === player ? ' (du)' : ''}</Text>
-              {r.pts === top && top > 0 && <Crown size={20} />}
+            <View style={{ flexDirection: 'row' }}>
+              <View>
+                {r.pts === top && top > 0 && <View style={{ position: 'absolute', top: -9, left: -2 }} pointerEvents="none"><Crown size={14} /></View>}
+                <Text style={s.rowName}>{r.p}</Text>
+              </View>
+              {r.p === player && <Text style={s.rowName}> (du)</Text>}
             </View>
             <Text style={s.rowSub}>Jahr 1{r.days ? ` + ${r.days} ${r.days === 1 ? 'Runde' : 'Runden'} in der App` : ''}</Text>
           </View>
