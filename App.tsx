@@ -60,7 +60,9 @@ export default function App() {
     const stored = g ?? (await loadGroup());
     const gg: GroupId = stored && mine.includes(stored) ? stored : mine[0] ?? 'mellon';
     setGid(gg);
-    const [r, sel, auto] = await Promise.all([loadDay(day, who, gg), loadSelection(dayKey(today), isoDay(today), 'mellon'), autoPicksAsync(dayKey(today))]);
+    const [r, sel] = await Promise.all([loadDay(day, who, gg), loadSelection(dayKey(today), isoDay(today), 'mellon')]);
+    // Automatik nur, wenn niemand ausgewählt hat (spart die Abfragen bei Wikipedia)
+    const auto = sel.status === 'ok' ? [] : await autoPicksAsync(dayKey(today));
     if (r && r.guesses.length > 0) {
       // Wer schon angefangen hat, behält seine Runde. Neuladen während einer Frage zählt 0 Punkte.
       setPeople(r.people?.length ? r.people : roundFor(today, sel.selection, auto));
