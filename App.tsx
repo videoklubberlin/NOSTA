@@ -160,7 +160,7 @@ export default function App() {
               last={idx === people.length - 1} onNext={next} />
           )}
           {screen === 'summary' && (
-            <Summary people={people} result={result} today={today} player={player} group={group}
+            <Summary people={people} result={result} today={today} player={player} group={group} onLogout={logout}
               extra={<>
                 {ed.ties.map((t) => (
                   <Tiebreak key={t.status.day} status={t.status} player={player!} group={gid} showDesc={!group.hideDesc} all={Array.isArray(allRes) ? allRes : null} onDone={ed.refresh} />
@@ -449,7 +449,8 @@ function Reveal({ person, guess, today, last, onNext, player, index, round }: {
   );
 }
 
-function Summary({ people, result, today, onReset, player, group, extra }: { people: Person[]; result: DayResult; today: Date; onReset: () => void; player: Player | null; group: Group; extra?: ReactNode }) {
+function Summary({ people, result, today, onReset, player, group, extra, onLogout }: { people: Person[]; result: DayResult; today: Date; onReset: () => void; player: Player | null; group: Group; extra?: ReactNode; onLogout: () => void }) {
+  const king = useContext(KingCtx);
   const total = result.points.reduce((a, b) => a + b, 0);
   const all = useAllResults(group.id);
   const todayIso = isoDay(today);
@@ -469,6 +470,10 @@ function Summary({ people, result, today, onReset, player, group, extra }: { peo
   const verdictText = verdict(total, max, `${result.day}:${player ?? ''}`);
   return (
     <View>
+      <View style={s.userBar}>
+        <Text style={s.userTxt}>{king ? 'Seid gegrüßt, Eure Geschätztheit' : `Hallo ${player ?? ''}`}</Text>
+        <Pressable onPress={onLogout}><Text style={s.userLink}>Abmelden</Text></Pressable>
+      </View>
       <Logo />
       {revealed ? (
         <View style={s.card}>
