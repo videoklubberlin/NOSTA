@@ -102,6 +102,61 @@ const KING_INTROS: string[] = [
   'Eure Geschätztheit wissen es selbstverständlich besser:',
   'Von allerhöchster Stelle wird mitgeteilt:',
   'Der Hofstaat notiert die Weisheit Eurer Geschätztheit:',
+  'Fanfaren! Eure Geschätztheit haben getippt:',
+  'Ein königliches Dekret, gesiegelt mit rotem Wachs:',
+  'Der Herold ruft über den Marktplatz:',
+  'Eure Geschätztheit lassen huldvoll wissen:',
+  'Vom Throne herab wird verkündet:',
+  'Eure Geschätztheit geben dem gemeinen Volk bekannt:',
+  'Unfehlbar wie immer stellen Eure Geschätztheit fest:',
+  'Nach reiflicher Beratung mit dem Hofnarren verkünden Eure Geschätztheit:',
+  'Eure Geschätztheit unterbrechen kurz das Bankett und verkünden:',
+  'Laut Protokoll des Hofes gilt fortan:',
+];
+// Lebensstatus in höfischen Worten (nur für den Spitzenreiter)
+const KING_ALIVE = [
+  'weilt noch huldvoll unter den Lebenden',
+  'wird weiterhin bei Hofe erwartet',
+  'hat noch eine Einladung zum nächsten Bankett',
+  'steht noch auf der Gästeliste des Königshauses',
+  'ist laut Hofarzt kerngesund',
+  'darf weiterhin vor dem Throne erscheinen',
+  'atmet noch mit allerhöchster Erlaubnis',
+  'erfreut sich der Gnade des Lebens',
+  'wurde vom Hofe noch nicht abberufen',
+  'zahlt noch fleißig den Zehnten',
+  'tanzt noch auf den Bällen des Reiches',
+  'ist noch im Besitz aller Titel und Ländereien',
+  'genießt noch das Wohlwollen der Krone',
+  'trinkt noch vom Wein des Königs',
+  'reitet noch durch die Lande',
+  'steht noch in der Gunst des Schicksals',
+  'wurde noch nicht in die Ahnengalerie gehängt',
+  'lebt, solange Eure Geschätztheit es dulden',
+  'hat den Ritterschlag des Lebens noch',
+  'sitzt noch mit am Tisch der Lebenden',
+];
+const KING_DEAD = [
+  'ruht bereits in der Familiengruft',
+  'hängt längst in der Ahnengalerie',
+  'wurde mit allen Ehren beigesetzt',
+  'hat das irdische Reich verlassen',
+  'tafelt nun im himmlischen Festsaal',
+  'wurde vom Hofe für immer abberufen',
+  'ist mit Trompeten und Trauerflor verabschiedet worden',
+  'hat Krone, Zepter und Leben abgegeben',
+  'liegt unter Marmor und Wappen',
+  'hat seine letzte Audienz längst hinter sich',
+  'wurde aus der Gästeliste des Lebens gestrichen',
+  'residiert nun im Mausoleum',
+  'hat das Zeitliche mit Hofzeremoniell gesegnet',
+  'ist zu den Vorfahren heimgekehrt',
+  'hat den letzten Thronsaal betreten',
+  'wird nur noch in Chroniken erwähnt',
+  'hat sein Lehen an den Tod verloren',
+  'wurde vom Sensenmann zur Audienz gebeten',
+  'empfängt keine Gäste mehr',
+  'ist nur noch Stoff für die Hofbarden',
 ];
 const KING_WHODIS: string[] = [
   'Eure Geschätztheit haben allerdings keinen blassen Schimmer, wer das ist.',
@@ -112,6 +167,18 @@ const KING_WHODIS: string[] = [
   'Diese Person wurde Eurer Geschätztheit nie vorgestellt.',
   'Eure Geschätztheit halten das für einen Bauern aus dem Nachbardorf.',
   'Ein Name, der nie bis in den Thronsaal vorgedrungen ist.',
+  'Der Hofmarschall wird für diese Wissenslücke ausgepeitscht.',
+  'Eure Geschätztheit vermuten einen Stallburschen.',
+  'Wer das ist, steht in keiner Chronik, die Eure Geschätztheit je gelesen haben.',
+  'Eure Geschätztheit lassen den Namen vom Hofgelehrten nachschlagen.',
+  'Diese Person ist offenbar nicht adelig genug für Eure Geschätztheit.',
+  'Eure Geschätztheit rümpfen bei diesem Namen nur die Nase.',
+  'Der Herold flüstert: Niemand bei Hofe kennt diese Person.',
+  'Eure Geschätztheit befehlen, diese Person umgehend vorzuführen.',
+  'Eure Geschätztheit haben wohl gerade beim Bankett gefehlt, als sie vorgestellt wurde.',
+  'Eure Geschätztheit halten das für einen Hofnarren aus einem fremden Reich.',
+  'Nicht einmal der Hofstaat weiß, wer das sein soll.',
+  'Eure Geschätztheit tippen aus reiner Gnade, nicht aus Wissen.',
 ];
 
 // Verschiedene Primzahl-Schritte, damit sich die drei Teile unabhängig mischen
@@ -121,7 +188,7 @@ export function claimText(p: string, N: ReactNode, Y: ReactNode, alive: boolean 
   const b = BIRTHS[(seed * 11 + 3) % BIRTHS.length];
   const birth = b.f(N, Y);
   if (alive == null) return <>{intro} {birth}. Ob noch am Leben, lässt {p} offen.</>;
-  const list = alive ? ALIVE : DEAD;
+  const list = king ? (alive ? KING_ALIVE : KING_DEAD) : alive ? ALIVE : DEAD;
   const status = list[(seed * 13 + 5) % list.length];
   return b.own ? <>{intro} {birth}, und {N} {status}.</> : <>{intro} {birth} und {status}.</>;
 }
