@@ -290,7 +290,7 @@ function Home({ today, group, count, answered, onStart, onAdmin, adminLabel, tie
 
 function Question({ person, n, total, onAnswer, showDesc = true }: { person: Person; n: number; total: number; onAnswer: (g: Guess) => void; showDesc?: boolean }) {
   const [digits, setDigits] = useState('');
-  const [alive, setAlive] = useState<boolean | null>(null);
+  const [alive, setAlive] = useState<boolean | null>(true); // ohne Haken = lebt
   const [whoDis, setWhoDis] = useState(false);
   const [left, setLeft] = useState(QUESTION_SECONDS);
   const started = useRef(Date.now());
@@ -321,7 +321,7 @@ function Question({ person, n, total, onAnswer, showDesc = true }: { person: Per
     if (k === '⌫') setDigits((d) => d.slice(0, -1));
     else setDigits((d) => (d.length >= 3 ? d : (d + k).replace(/^0+(?=\d)/, '')));
   };
-  const ready = digits !== '' && alive !== null;
+  const ready = digits !== '';
   const pct = left / QUESTION_SECONDS;
   const h = showDesc ? hint(person.desc) : '';
 
@@ -339,10 +339,10 @@ function Question({ person, n, total, onAnswer, showDesc = true }: { person: Per
         {!!h && <Text style={s.desc}>{h}</Text>}
         <Text style={s.ageLabel}>wird heute</Text>
         <Text style={[s.ageBig, !digits && { color: C.grey }]}>{digits || '?'}</Text>
-        <View style={s.status}>
-          <Toggle label="Lebt" active={alive === true} color={C.mint} onPress={() => setAlive(true)} />
-          <Toggle label="Verstorben" active={alive === false} color={C.ink} onPress={() => setAlive(false)} />
-        </View>
+        <Pressable onPress={() => setAlive((v) => !v)} style={s.wdRow} accessibilityRole="checkbox" accessibilityState={{ checked: alive === false }}>
+          <View style={[s.wdBox, alive === false && s.wdBoxOn]}>{alive === false && <Text style={s.wdMark}>✓</Text>}</View>
+          <Text style={s.wdTxt}>† Bereits verstorben</Text>
+        </Pressable>
         <View style={s.pad}>
           {['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'].map((k, i) =>
             k ? (
