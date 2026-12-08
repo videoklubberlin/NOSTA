@@ -182,7 +182,8 @@ function Logo({ claim = true }: { claim?: boolean }) {
 }
 
 function Login({ onLogin }: { onLogin: (p: Player, pw: string, g: GroupId) => void }) {
-  const fixed = linkGroup();
+  // Ohne Gruppen-Link: MELLON 2000. Die Testgruppen kommen nur über ihren eigenen Link rein und sehen keine anderen Gruppen.
+  const fixed: GroupId = linkGroup() ?? 'mellon';
   const [g, setG] = useState<GroupId | null>(fixed);
   const [gateOk, setGateOk] = useState(fixed ? !GROUPS[fixed].gate : false);
   const [gatePw, setGatePw] = useState('');
