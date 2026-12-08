@@ -1,8 +1,8 @@
 // Redaktion: pro Tag die Geburtstagskinder für das Quiz auswählen.
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { candidatesFor, dayKey, hint, isoDay, MAX_PICK, Person } from './game';
-import { autoPicksAsync, byRank, liveCandidates, loadViews, type Views } from './wikidata';
+import { candidatesFor, dayKey, hint, isoDay, MAX_PICK, Person, ROUND_SIZE } from './game';
+import { byRank, liveCandidates, loadViews, type Views } from './wikidata';
 import { GroupId, GROUPS } from './players';
 import { backendAvailable, loadSelection, saveSelection, Selection } from './backend';
 import { C, R } from './theme';
@@ -51,7 +51,7 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
     loadSelection(key, isoDay(day), group).then((r) => {
       if (!alive) return;
       if (r.selection) { setIds(r.selection.ids); setCustom(r.selection.custom); setStatus('saved'); }
-      else { setCustom([]); setStatus(r.status === 'offline' ? 'offline' : 'auto'); autoPicksAsync(key).then((a) => { if (alive) setIds(a.map((p) => p.id)); }); }
+      else { setCustom([]); setStatus(r.status === 'offline' ? 'offline' : 'auto'); setIds([]); }
     });
     return () => { alive = false; };
   }, [key, group]);
@@ -97,12 +97,12 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
   const resetAuto = async () => {
     setStatus('saving');
     const ok = await saveSelection(key, null, isoDay(day), group);
-    setIds((await autoPicksAsync(key)).map((p) => p.id)); setCustom([]);
+    setIds([]); setCustom([]);
     setStatus(ok ? 'auto' : 'error');
   };
 
   const statusText: Record<Status, string> = {
-    loading: 'Lade …', auto: 'Automatische Auswahl, noch nicht von dir festgelegt', saved: 'Gespeichert, gilt für alle Spieler',
+    loading: 'Lade …', auto: 'Noch nicht festgelegt', saved: 'Gespeichert, gilt für alle Spieler',
     dirty: 'Ungespeicherte Änderungen', saving: 'Speichere …', error: 'Speichern hat nicht geklappt, bitte nochmal',
     offline: 'Keine Verbindung zur Datenbank. Bitte später nochmal versuchen.',
   };
@@ -147,12 +147,16 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
             <Pressable onPress={() => toggle(p.id)} style={s.iconBtn} accessibilityLabel="Entfernen"><Text style={[s.icon, { color: C.flame }]}>✕</Text></Pressable>
           </View>
         ))}
-        <Pressable onPress={save} disabled={status === 'saving' || !backendAvailable()}
-          style={[s.btn, (status === 'saving' || !backendAvailable()) && { backgroundColor: C.grey }]}>
+        <Pressable onPress={() => { setIds(visible.slice(0, ROUND_SIZE).map((p) => p.id)); setStatus('dirty'); }} style={s.ghostBtn}>
+          <Text style={s.ghostTxt}>Automatische Auswahl (nach Popularität)</Text>
+        </Pressable>
+        <Text style={s.small}>Hakt die obersten {ROUND_SIZE} der Liste unten an, so wie sie gerade gefiltert und sortiert ist. Danach kannst du noch tauschen und dann speichern.</Text>
+        <Pressable onPress={save} disabled={status === 'saving' || ids.length === 0 || !backendAvailable()}
+          style={[s.btn, (status === 'saving' || ids.length === 0 || !backendAvailable()) && { backgroundColor: C.grey }]}>
           <Text style={s.btnTxt}>Auswahl speichern</Text>
         </Pressable>
         {status === 'saved' && (
-          <Pressable onPress={resetAuto} style={s.linkBtn}><Text style={s.link}>Zurück zur automatischen Auswahl</Text></Pressable>
+          <Pressable onPress={resetAuto} style={s.linkBtn}><Text style={s.link}>Gespeicherte Auswahl löschen</Text></Pressable>
         )}
         <Text style={s.small}>Die Reihenfolge im Spiel wird jeden Tag gemischt. Spieler, die heute schon gespielt haben, behalten ihre Runde.</Text>
       </View>
@@ -165,7 +169,7 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
         {showForm && (
           <AddForm dayKey={key} onAdd={(p) => { setCustom((c) => [...c, p]); setIds((cur) => (cur.length >= MAX_PICK ? cur : [...cur, p.id])); setStatus('dirty'); setShowForm(false); }} />
         )}
-        <Text style={s.small}>Ohne Auswahl sortiert nach Bekanntheit: Mischung aus Aufrufen der deutschen Wikipedia (letzte 10 Jahre) und Zahl der Sprachversionen. Alter und Jahrgang bleiben verborgen, damit du selbst noch mitraten kannst.</Text>
+        <Text style={s.small}>So wird die Popularität berechnet: Zwei Werte aus Wikipedia fließen ein. Erstens, wie oft der deutsche Wikipedia-Artikel der Person in den letzten 10 Jahren aufgerufen wurde. Das zeigt, wie bekannt sie in Deutschland ist. Zweitens, in wie vielen Sprachen es einen Wikipedia-Artikel über sie gibt. Das zeigt, wie bekannt sie weltweit ist. Beide Werte werden logarithmisch gewichtet, die Aufrufe zählen etwas stärker. Mit „Sortieren“ kannst du nach nur einem der beiden Werte ordnen. Alter und Jahrgang bleiben verborgen, damit du selbst noch mitraten kannst.</Text>
         {Array.isArray(live) && live.length > 0 && !views && (
           <Text style={s.note}>Ermittle die Bekanntheit{vProg ? ` … ${vProg[0]} von ${vProg[1]}` : ' …'}. Die Liste sortiert sich gleich neu.</Text>
         )}
