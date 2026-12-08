@@ -356,17 +356,16 @@ function Home({ today, group, count, answered, onStart, onAdmin, adminLabel, tie
           ))}
         </View>
         <Text style={s.small}>{king ? 'Bei Verstorbenen zählt das Alter, das sie heute hätten. Wer während einer Frage den Thronsaal verlässt, erhält für diese Frage 0 Punkte, auch Eure Geschätztheit.' : 'Bei Verstorbenen zählt das Alter, das sie heute hätten. Wer die App während einer Frage verlässt, bekommt für diese Frage 0 Punkte.'}</Text>
+        {onAdmin && (
+          <Pressable onPress={onAdmin} style={({ pressed }) => [s.adminBtn, pressed && { transform: [{ scale: 0.98 }] }]}>
+            <Text style={s.adminBtnTxt}>{king && !adminLabel?.startsWith('Du hast') ? 'Hofstaat: Untertanen auswählen' : adminLabel}</Text>
+          </Pressable>
+        )}
         <Btn label={answered > 0 ? (king ? `Weiter mit Untertan ${answered + 1}` : `Weiter mit Person ${answered + 1}`) : (king ? 'Audienz eröffnen' : 'Runde starten')} onPress={onStart} disabled={count === 0} />
         {count === 0 && <Text style={s.small}>Sobald sie feststehen, geht es hier los. Die Seite schaut jede Minute von selbst nach.</Text>}
       </View>
       {ties}
-      {onAdmin && adminLabel?.startsWith('Du hast') && <Btn label={adminLabel} onPress={onAdmin} />}
       <HomeBoards today={today} player={player} group={group} />
-      {onAdmin && !adminLabel?.startsWith('Du hast') && (
-        <Pressable onPress={onAdmin} style={s.whoDis}>
-          <Text style={s.whoDisTxt}>{adminLabel}</Text>
-        </Pressable>
-      )}
     </View>
   );
 }
@@ -563,6 +562,8 @@ function Toggle({ label, active, color, onPress, crown }: { label: string; activ
 }
 
 const s = StyleSheet.create({
+  adminBtn: { borderWidth: 1.5, borderColor: C.ink, borderRadius: R.ctl, paddingVertical: 14, paddingHorizontal: 16, alignItems: 'center', marginTop: 14 },
+  adminBtnTxt: { fontSize: 15, fontWeight: '600', color: C.ink, textAlign: 'center' },
   logoCrown: { position: 'absolute', top: -26, left: 0, right: 0, alignItems: 'center', zIndex: 2 },
   crownTop: { position: 'absolute', top: -17, left: 0, right: 0, alignItems: 'center' },
   root: { flex: 1, backgroundColor: C.bg, overflow: 'hidden' },
