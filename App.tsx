@@ -4,20 +4,19 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import {
-  ageAtDeath, ageToday, berlinToday, dayKey, fmtDate, Guess, hint, isoDay, Person, QUESTION_SECONDS, roundFor, score,
+  ageAtDeath, ageToday, berlinToday, birthdayEstimate, dayKey, fmtDate, Guess, hint, isoDay, Person, QUESTION_SECONDS, roundFor, score,
 } from './src/game';
 import { DayResult, loadDay, saveDay } from './src/storage';
 import { canEdit, inArtifact, loadSelection, saveResult } from './src/backend';
 import { useEditor } from './src/editor';
 import Tiebreak from './src/Tiebreak';
-import birthdays from './src/data/birthdays.json';
-import { Eternal, TipsBox, useAllResults } from './src/Social';
+import { Eternal, isRevealed, TipsBox, useAllResults } from './src/Social';
 import { checkGroupPassword, checkPassword, Group, GroupId, GROUPS, groupsOf, loadGroup, loadPlayer, Player, saveGroup, savePlayer } from './src/players';
 import Admin from './src/Admin';
 import Candles from './src/Candles';
 import Backdrop from './src/Backdrop';
 import Intro, { shouldShowIntro } from './src/Intro';
-import { C, R } from './src/theme';
+import { C, ptsColor, R } from './src/theme';
 
 
 const WEEKDAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
@@ -126,7 +125,7 @@ export default function App() {
             <Question key={idx} person={people[idx]} n={idx + 1} total={people.length} onAnswer={answer} />
           )}
           {screen === 'reveal' && people[idx] && (
-            <Reveal person={people[idx]} guess={result.guesses[idx]} points={result.points[idx]} today={today}
+            <Reveal person={people[idx]} guess={result.guesses[idx]} today={today} player={player ?? ''}
               last={idx === people.length - 1} onNext={next} />
           )}
           {screen === 'summary' && (
@@ -235,7 +234,7 @@ function Login({ onLogin }: { onLogin: (p: Player, pw: string, g: GroupId) => vo
 function Home({ today, group, count, answered, onStart, onAdmin, adminLabel, ties, player, onLogout }: {
   today: Date; group: Group; count: number; answered: number; onStart: () => void; onAdmin?: () => void; adminLabel?: string; ties?: ReactNode; player: Player; onLogout: () => void;
 }) {
-  const total = (birthdays as Record<string, number>)[dayKey(today)];
+  const total = birthdayEstimate(today);
   const dateText = `${WEEKDAYS[today.getDay()]}, ${today.getDate()}. ${MONTHS[today.getMonth()]}`;
   return (
     <View>
@@ -246,8 +245,9 @@ function Home({ today, group, count, answered, onStart, onAdmin, adminLabel, tie
       <Logo />
       <View style={s.card}>
         <Text style={s.kicker}>{dateText} · Edition Deutschland</Text>
-        <Text style={s.h1}>{total ? `${total.toLocaleString('de-DE')} bekannte Menschen haben heute Geburtstag.` : 'Heute haben viele bekannte Menschen Geburtstag.'}</Text>
+        <Text style={s.h1}>{`${total.toLocaleString('de-DE')} Menschen haben heute Geburtstag.`}</Text>
         <Text style={s.picked}>Für das Quiz {count === 1 ? 'wurde 1 Person' : `wurden ${count} Leute`} ausgewählt.</Text>
+        <Text style={[s.small, { marginTop: 0, marginBottom: 6 }]}>Hochrechnung aus Weltbevölkerung und Geburtstagsverteilung.</Text>
         <Text style={s.body}>Wie alt werden sie heute, und leben sie noch? Du hast 15 Sekunden pro Person und nur einen Versuch.</Text>
         <View style={s.rules}>
           {[
@@ -278,17 +278,18 @@ function Home({ today, group, count, answered, onStart, onAdmin, adminLabel, tie
 function Question({ person, n, total, onAnswer }: { person: Person; n: number; total: number; onAnswer: (g: Guess) => void }) {
   const [digits, setDigits] = useState('');
   const [alive, setAlive] = useState<boolean | null>(null);
+  const [whoDis, setWhoDis] = useState(false);
   const [left, setLeft] = useState(QUESTION_SECONDS);
   const started = useRef(Date.now());
   const done = useRef(false);
-  const state = useRef({ digits, alive });
-  state.current = { digits, alive };
+  const state = useRef({ digits, alive, whoDis });
+  state.current = { digits, alive, whoDis };
 
   const submit = useCallback((extra: Partial<Guess> = {}) => {
     if (done.current) return;
     done.current = true;
-    const { digits: d, alive: a } = state.current;
-    onAnswer({ age: d ? Number(d) : null, alive: a, ...extra });
+    const { digits: d, alive: a, whoDis: w } = state.current;
+    onAnswer({ age: d ? Number(d) : null, alive: a, ...(w ? { whoDis: true } : {}), ...extra });
   }, [onAnswer]);
 
   useEffect(() => {
@@ -339,10 +340,11 @@ function Question({ person, n, total, onAnswer }: { person: Person; n: number; t
             ) : <View key={i} style={[s.key, { backgroundColor: 'transparent' }]} />,
           )}
         </View>
-        <Btn label="Tipp abgeben" onPress={() => submit()} disabled={!ready} />
-        <Pressable onPress={() => submit({ whoDis: true })} style={s.whoDis}>
-          <Text style={s.whoDisTxt}>Who dis? Keine Ahnung, wer das ist</Text>
+        <Pressable onPress={() => setWhoDis((v) => !v)} style={s.wdRow} accessibilityRole="checkbox" accessibilityState={{ checked: whoDis }}>
+          <View style={[s.wdBox, whoDis && s.wdBoxOn]}>{whoDis && <Text style={s.wdMark}>✓</Text>}</View>
+          <Text style={s.wdTxt}>Who dis? Ich weiß nicht, wer das ist</Text>
         </Pressable>
+        <Btn label="Tipp abgeben" onPress={() => submit()} disabled={!ready} />
       </View>
     </View>
   );
@@ -354,38 +356,29 @@ function guessText(g?: Guess) {
   return `${g.age ?? '?'}, ${g.alive == null ? '?' : g.alive ? 'lebt' : 'verstorben'}`;
 }
 
-function Reveal({ person, guess, points, today, last, onNext }: {
-  person: Person; guess: Guess; points: number; today: Date; last: boolean; onNext: () => void;
+// Nach jeder Frage: nur die Behauptung, noch keine Auflösung. Aufgelöst wird, wenn alle gespielt haben.
+function Reveal({ person, guess, today, last, onNext, player }: {
+  person: Person; guess: Guess; today: Date; last: boolean; onNext: () => void; player: string;
 }) {
-  const age = ageToday(person, today);
-  const died = ageAtDeath(person);
-  const wrongStatus = guess.alive !== null && guess.alive !== !person.death;
-  const why = guess.leftApp ? 'App verlassen' : guess.whoDis ? '' : guess.timedOut && (guess.age == null || guess.alive == null)
-    ? 'Zeit abgelaufen' : wrongStatus ? (person.death ? 'leider verstorben' : 'lebt noch!') : '';
-  const color = points === 4 ? C.flame : points === 2 ? C.mint : points === 1 ? C.gold : C.grey;
+  const year = guess.age != null ? today.getFullYear() - guess.age : null;
+  let text: ReactNode;
+  if (guess.leftApp) text = <>{player} hat die App verlassen und gibt für <Text style={s.claimStrong}>{person.name}</Text> keinen Tipp ab.</>;
+  else if (year == null) text = <>{player} hat bei <Text style={s.claimStrong}>{person.name}</Text> kein Alter eingegeben.</>;
+  else text = (
+    <>
+      {player} behauptet, dass <Text style={s.claimStrong}>{person.name}</Text> im Jahr <Text style={s.claimStrong}>{year}</Text> geboren wurde
+      {guess.alive === true ? ' und noch am Leben ist.' : guess.alive === false ? ' und bereits verstorben ist.' : '. Ob noch am Leben: keine Angabe.'}
+    </>
+  );
   return (
     <View>
-      <View style={[s.pointsBadge, { backgroundColor: color }]}>
-        <Text style={s.pointsNum}>+{points}</Text>
-        <Text style={s.pointsLbl}>{points === 4 ? 'Volltreffer!' : points === 1 ? 'Punkt' : 'Punkte'}</Text>
-      </View>
       <View style={s.card}>
-        <Text style={s.name}>{person.name}</Text>
-        {!!person.desc && <Text style={s.desc}>{person.desc}</Text>}
-        <Text style={s.fact}>{person.death ? `wäre heute ${age}` : `wird heute ${age}`}</Text>
-        <Text style={s.body}>
-          Geboren am {fmtDate(person.birth)}
-          {person.death ? `, gestorben am ${fmtDate(person.death)} mit ${died} Jahren.` : '. Lebt.'}
-        </Text>
-        <View style={s.yourGuess}>
-          <Text style={s.soft}>Dein Tipp: </Text>
-          <Text style={s.bodyStrong}>{guessText(guess)}</Text>
-          {!!why && <Text style={[s.bodyStrong, { color: C.flame }]}>  · {why}</Text>}
-        </View>
-        <Pressable onPress={() => Linking.openURL(`https://www.wikidata.org/wiki/${person.id}`)}>
-          <Text style={s.link}>Quelle: Wikidata {person.id}</Text>
-        </Pressable>
-        <Btn label={last ? 'Zum Ergebnis' : 'Nächste Person'} onPress={onNext} />
+        <Text style={s.kicker}>Tipp gespeichert</Text>
+        <Text style={s.claim}>{text}</Text>
+        {guess.whoDis && <Text style={s.small}>Und gibt zu: Who dis? Keine Ahnung, wer das ist.</Text>}
+        {guess.timedOut && <Text style={s.small}>Die Zeit war abgelaufen.</Text>}
+        <Text style={s.small}>Ob das stimmt, siehst du, sobald alle gespielt haben.</Text>
+        <Btn label={last ? 'Zur Übersicht' : 'Nächste Person'} onPress={onNext} />
       </View>
     </View>
   );
@@ -395,9 +388,10 @@ function Summary({ people, result, today, onReset, player, group, extra }: { peo
   const total = result.points.reduce((a, b) => a + b, 0);
   const all = useAllResults(group.id);
   const todayIso = isoDay(today);
+  const revealed = Array.isArray(all) && isRevealed(result.day, todayIso, all, group.members);
   const max = people.length * 4;
   const [copied, setCopied] = useState(false);
-  const squares = result.points.map((p) => (p === 4 ? '🟥' : p === 2 ? '🟦' : p === 1 ? '🟨' : '⬜')).join('');
+  const squares = result.points.map((p) => (p === 4 ? '🟩' : p === 2 ? '🟦' : p === 1 ? '🟨' : '⬛')).join('');
   const shareText = `NOSTA ${today.getDate()}.${today.getMonth() + 1}. · ${total}/${max}\n${squares}\nEverybody ages. Nobody agrees.`;
   const share = async () => {
     try {
@@ -412,34 +406,25 @@ function Summary({ people, result, today, onReset, player, group, extra }: { peo
   return (
     <View>
       <Logo />
-      <View style={s.card}>
-        <Text style={s.kicker}>Dein Ergebnis heute</Text>
-        <Text style={s.totalNum}>{total}<Text style={s.totalMax}> / {max}</Text></Text>
-        <Text style={s.h2}>{verdict}</Text>
-        <Text style={s.squares}>{squares}</Text>
-        <Btn label={copied ? 'Kopiert!' : 'Ergebnis teilen'} onPress={share} />
-      </View>
+      {revealed ? (
+        <View style={s.card}>
+          <Text style={s.kicker}>Dein Ergebnis heute</Text>
+          <Text style={s.totalNum}>{total}<Text style={s.totalMax}> / {max}</Text></Text>
+          <Text style={s.h2}>{verdict}</Text>
+          <Text style={s.squares}>{squares}</Text>
+          <Btn label={copied ? 'Kopiert!' : 'Ergebnis teilen'} onPress={share} />
+        </View>
+      ) : (
+        <View style={s.card}>
+          <Text style={s.kicker}>Alle Tipps abgegeben</Text>
+          <Text style={s.h2}>Jetzt heißt es warten.</Text>
+          <Text style={s.body}>Ausgewertet wird, sobald alle aus {group.name} gespielt haben, spätestens um Mitternacht. Dann erscheinen die echten Zahlen und die Punkte.</Text>
+        </View>
+      )}
       {extra}
       <TipsBox day={result.day} title="Die Tipps von heute" todayIso={todayIso} all={all} player={player} group={group} />
       <Eternal all={all} todayIso={todayIso} player={player} group={group} />
-      <View style={s.card}>
-        {people.map((p, i) => {
-          const pts = result.points[i] ?? 0;
-          return (
-            <View key={p.id} style={[s.row, i > 0 && s.rowLine]}>
-              <View style={{ flex: 1 }}>
-                <Text style={s.rowName}>{p.name}</Text>
-                <Text style={s.rowSub}>
-                  {p.death ? `wäre ${ageToday(p, today)}, verstorben` : `wird ${ageToday(p, today)}, lebt`}
-                  {'  ·  '}Tipp: {guessText(result.guesses[i])}
-                </Text>
-              </View>
-              <Text style={[s.rowPts, { color: pts === 4 ? C.flame : pts === 2 ? C.mint : pts === 1 ? C.gold : C.grey }]}>{pts}</Text>
-            </View>
-          );
-        })}
-      </View>
-      <Text style={[s.small, { textAlign: 'center' }]}>Morgen gibt es zehn neue Geburtstagskinder.</Text>
+      <Text style={[s.small, { textAlign: 'center' }]}>Morgen gibt es neue Geburtstagskinder.</Text>
       {/* Nur im Prototyp: erlaubt erneutes Testen. In der echten App gibt es einen Versuch pro Tag. */}
       {player === 'Robin' && (
         <Pressable onPress={onReset} style={s.whoDis}>
@@ -516,6 +501,13 @@ const s = StyleSheet.create({
   key: { width: '31.5%', height: 56, borderRadius: R.key, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
   keyDown: { backgroundColor: C.ink },
   keyTxt: { fontSize: 26, fontWeight: '400', color: C.ink },
+  wdRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 14 },
+  wdBox: { width: 22, height: 22, borderWidth: 1.5, borderColor: C.ink, borderRadius: 3, alignItems: 'center', justifyContent: 'center' },
+  wdBoxOn: { backgroundColor: C.ink },
+  wdMark: { color: '#fff', fontSize: 14, fontWeight: '700' },
+  wdTxt: { fontSize: 15, color: C.ink },
+  claim: { fontSize: 22, lineHeight: 31, color: C.ink, marginTop: 4 },
+  claimStrong: { fontWeight: '600' },
   whoDis: { alignItems: 'center', paddingVertical: 12, marginTop: 4 },
   userBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   userTxt: { fontSize: 15, fontWeight: '600', color: C.ink },

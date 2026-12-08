@@ -15,7 +15,7 @@ export type Person = {
 export type Guess = {
   age: number | null;
   alive: boolean | null;
-  whoDis?: boolean; // „Who dis?" – kenne ich nicht
+  whoDis?: boolean; // „Who dis?" – kenne ich nicht (nur zur Statistik, zählt normal)
   leftApp?: boolean; // App während der Frage verlassen
   timedOut?: boolean;
 };
@@ -97,7 +97,7 @@ export function ageAtDeath(p: Person): number | null {
 
 // Punkte: exakt 4, ±1 → 2, ±2–3 → 1, sonst 0. Falscher Lebensstatus → 0.
 export function score(p: Person, g: Guess, today: Date): number {
-  if (g.whoDis || g.leftApp || g.age == null || g.alive == null) return 0;
+  if (g.leftApp || g.age == null || g.alive == null) return 0;
   const alive = !p.death;
   if (g.alive !== alive) return 0;
   const diff = Math.abs(g.age - ageToday(p, today));
@@ -131,4 +131,15 @@ export function berlinToday(): Date {
   } catch {}
   const n = new Date();
   return new Date(n.getFullYear(), n.getMonth(), n.getDate(), 12);
+}
+
+// Hochrechnung: Wie viele Menschen weltweit haben heute Geburtstag?
+// Weltbevölkerung (UN-Schätzung, Mitte 2026 rund 8,30 Mrd., Wachstum rund 0,85 % pro Jahr) geteilt durch 365,2425,
+// gewichtet mit der Geburtstagsverteilung (geglättet aus Wikidata, abgeschwächt). Am 29.2. nur ein Viertel.
+import factors from './data/birthday-factors.json';
+export function birthdayEstimate(d: Date): number {
+  const years = (d.getTime() - Date.UTC(2026, 6, 1)) / (365.2425 * 86400000);
+  const pop = 8.30e9 * Math.pow(1.0085, years);
+  const f = (factors as Record<string, number>)[dayKey(d)] ?? 1;
+  return Math.round((pop / 365.2425) * f);
 }

@@ -5,7 +5,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { loadAllResults, PlayerResult } from './backend';
 import type { Guess } from './game';
 import { Group, Player } from './players';
-import { C, R } from './theme';
+import { C, ptsColor, R } from './theme';
 
 
 export function useAllResults(group: string) {
@@ -29,82 +29,86 @@ export function isRevealed(day: string, todayIso: string, all: PlayerResult[], m
 const ageOn = (birth: string, day: string) => parseInt(day, 10) - parseInt(birth, 10);
 
 function tip(g?: Guess) {
-  if (!g || g.leftApp) return '–';
-  if (g.whoDis) return 'Who dis?';
-  if (g.age == null) return '?';
-  return `${g.age}${g.alive === false ? ' †' : g.alive == null ? ' ?' : ''}`;
+  if (!g || g.leftApp || g.age == null) return '–';
+  return `${g.age}${g.alive === false ? '†' : g.alive == null ? '?' : ''}`;
 }
-const ptsColor = (p?: number) => (p === 4 ? C.flame : p === 2 ? C.mint : p === 1 ? C.gold : C.grey);
 
+// Tabelle: Promis untereinander, Spieler nebeneinander. Vor der Auswertung nur die eigenen Tipps.
 export function TipsBox({ day, title, todayIso, all, player, group }: {
   day: string; title: string; todayIso: string; all: PlayerResult[] | null | 'loading'; player: Player | null; group: Group;
 }) {
   const PLAYERS = group.members;
   if (all === 'loading') return <View style={s.card}><Text style={s.h2}>{title}</Text><Text style={s.small}>Lade …</Text></View>;
-  if (all === null) return <View style={s.card}><Text style={s.h2}>{title}</Text><Text style={s.small}>Gerade keine Verbindung zur Datenbank. Die Tipps der anderen erscheinen, sobald sie wieder da ist.</Text></View>;
+  if (all === null) return <View style={s.card}><Text style={s.h2}>{title}</Text><Text style={s.small}>Gerade keine Verbindung zur Datenbank. Die Tipps erscheinen, sobald sie wieder da ist.</Text></View>;
   const rs = all.filter((r) => r.day === day);
   const byP = (p: Player) => rs.find((r) => r.player === p);
   const revealed = isRevealed(day, todayIso, all, PLAYERS);
-
-  if (!revealed) {
-    return (
-      <View style={s.card}>
-        <Text style={s.h2}>{title}</Text>
-        <Text style={s.small}>Wird aufgedeckt, sobald alle gespielt haben, spätestens um Mitternacht.</Text>
-        <View style={s.statusRow}>
-          {PLAYERS.map((p) => {
-            const r = byP(p);
-            const st = r?.finished ? 'fertig' : r ? 'spielt' : 'offen';
-            return (
-              <View key={p} style={[s.pill, r?.finished && { backgroundColor: C.ink, borderColor: C.ink }]}>
-                <Text style={[s.pillName, r?.finished && { color: '#fff' }]}>{p}{p === player ? ' (du)' : ''}</Text>
-                <Text style={[s.pillSt, r?.finished && { color: '#fff' }]}>{st}</Text>
-              </View>
-            );
-          })}
-        </View>
-      </View>
-    );
-  }
-
-  const people = rs.find((r) => r.people?.length)?.people ?? [];
-  const totals = PLAYERS.map((p) => ({ p, total: byP(p)?.total ?? null })).sort((a, b) => (b.total ?? -1) - (a.total ?? -1));
+  const mine = player ? byP(player) : undefined;
+  const people = (revealed ? rs.find((r) => r.people?.length)?.people : mine?.people) ?? [];
+  // Spalten: ich zuerst, dann die anderen
+  const cols = [...PLAYERS].sort((a, b) => (a === player ? -1 : b === player ? 1 : 0));
 
   return (
     <View style={s.card}>
       <Text style={s.h2}>{title}</Text>
-      <View style={s.totals}>
-        {totals.map((t, i) => (
-          <View key={t.p} style={[s.totalBox, i === 0 && t.total != null && { backgroundColor: C.flame }]}>
-            <Text style={[s.totalName, i === 0 && t.total != null && { color: '#fff' }]}>{t.p}</Text>
-            <Text style={[s.totalNum, i === 0 && t.total != null && { color: '#fff' }]}>{t.total ?? '–'}</Text>
-          </View>
-        ))}
-      </View>
-      {people.length === 0 && <Text style={s.small}>Für diesen Tag gibt es keine Tipps.</Text>}
-      {people.map((pp, i) => (
-        <View key={pp.id} style={[s.pRow, i > 0 && s.line]}>
-          <View style={s.pHead}>
-            <Text style={s.pName} numberOfLines={1}>{pp.name}</Text>
-            <Text style={s.pTruth}>{ageOn(pp.birth, day)}{pp.death ? ' †' : ''}</Text>
-          </View>
-          <View style={s.tips}>
+      {!revealed && (
+        <>
+          <Text style={s.small}>Ausgewertet wird, sobald alle gespielt haben, spätestens um Mitternacht.</Text>
+          <View style={s.statusRow}>
             {PLAYERS.map((p) => {
               const r = byP(p);
-              // Position dieser Person in der Runde des Spielers (falls sich die Auswahl unterscheidet)
-              const j = r?.people?.length ? r.people.findIndex((x) => x.id === pp.id) : i;
-              const pts = j >= 0 ? r?.points?.[j] : undefined;
+              const st = r?.finished ? 'fertig' : r ? 'spielt' : 'offen';
               return (
-                <View key={p} style={s.tipCell}>
-                  <Text style={s.tipWho}>{p}</Text>
-                  <Text style={s.tipVal}>{r && j >= 0 ? tip(r.guesses?.[j]) : '–'}</Text>
-                  <Text style={[s.tipPts, { color: ptsColor(pts) }]}>{r && j >= 0 ? `+${pts ?? 0}` : ''}</Text>
+                <View key={p} style={[s.pill, r?.finished && { backgroundColor: C.ink, borderColor: C.ink }]}>
+                  <Text style={[s.pillName, r?.finished && { color: '#fff' }]}>{p}</Text>
+                  <Text style={[s.pillSt, r?.finished && { color: '#fff' }]}>{st}</Text>
                 </View>
               );
             })}
           </View>
+        </>
+      )}
+      {people.length > 0 && (
+        <View style={s.mx}>
+          <View style={s.mxRow}>
+            <Text style={[s.mxName, s.mxHead]}> </Text>
+            <Text style={[s.mxTruth, s.mxHead]}>{revealed ? 'Echt' : ''}</Text>
+            {cols.map((p) => <Text key={p} style={[s.mxCell, s.mxHead]} numberOfLines={1}>{p}</Text>)}
+          </View>
+          {people.map((pp, i) => (
+            <View key={pp.id} style={[s.mxRow, s.line]}>
+              <Text style={s.mxName} numberOfLines={2}>{pp.name}</Text>
+              <Text style={[s.mxTruth, { fontWeight: '600' }]}>{revealed ? `${ageOn(pp.birth, day)}${pp.death ? '†' : ''}` : ''}</Text>
+              {cols.map((p) => {
+                const r = byP(p);
+                const own = p === player;
+                const j = r?.people?.length ? r.people.findIndex((x) => x.id === pp.id) : i;
+                const g = r && j >= 0 ? r.guesses?.[j] : undefined;
+                const pts = r && j >= 0 ? r.points?.[j] : undefined;
+                if (!revealed && !own) {
+                  return <View key={p} style={s.mxCellWrap}><Text style={[s.mxCell, { color: C.soft }]}>{g ? '✓' : '·'}</Text></View>;
+                }
+                const colored = revealed && !!r && j >= 0;
+                return (
+                  <View key={p} style={[s.mxCellWrap, colored && { backgroundColor: ptsColor(pts) }]}>
+                    <Text style={[s.mxCell, colored && { color: '#fff', fontWeight: '600' }]}>{tip(g)}{g?.whoDis ? '*' : ''}</Text>
+                  </View>
+                );
+              })}
+            </View>
+          ))}
+          {revealed && (
+            <View style={[s.mxRow, s.mxTotalRow]}>
+              <Text style={[s.mxName, { fontWeight: '600' }]}>Punkte</Text>
+              <Text style={s.mxTruth}> </Text>
+              {cols.map((p) => <Text key={p} style={[s.mxCell, { fontWeight: '700', fontSize: 17 }]}>{byP(p)?.total ?? '–'}</Text>)}
+            </View>
+          )}
+          <Text style={s.small}>
+            {revealed ? 'Grün 4 Punkte · Blau 2 · Gelb 1 · Schwarz 0. † = verstorben, * = Who dis?' : 'Deine Tipps. ✓ = die anderen haben schon getippt. † = verstorben, * = Who dis?'}
+          </Text>
         </View>
-      ))}
+      )}
     </View>
   );
 }
@@ -161,6 +165,14 @@ const s = StyleSheet.create({
   tipWho: { fontSize: 11, color: C.soft, fontWeight: '700' },
   tipVal: { fontSize: 15, fontWeight: '600', color: C.ink },
   tipPts: { fontSize: 12, fontWeight: '600' },
+  mx: { marginTop: 12 },
+  mxRow: { flexDirection: 'row', alignItems: 'center', minHeight: 40, gap: 3 },
+  mxTotalRow: { borderTopWidth: 1.5, borderTopColor: C.ink, marginTop: 2 },
+  mxHead: { fontSize: 11, fontWeight: '700', color: C.soft, textTransform: 'uppercase', letterSpacing: 0.5 },
+  mxName: { flex: 1, fontSize: 14, color: C.ink, paddingVertical: 4, paddingRight: 4 },
+  mxTruth: { width: 40, fontSize: 15, color: C.ink, textAlign: 'center' },
+  mxCellWrap: { width: 52, alignSelf: 'stretch', marginVertical: 2, borderRadius: R.key, justifyContent: 'center' },
+  mxCell: { width: 52, fontSize: 15, color: C.ink, textAlign: 'center' },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
   rank: { width: 28, fontSize: 18, fontWeight: '600', color: C.flame },
   rowName: { fontSize: 16, fontWeight: '600', color: C.ink },
