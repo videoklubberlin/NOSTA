@@ -8,7 +8,7 @@ import {
 } from './src/game';
 import { DayResult, loadDay, saveDay } from './src/storage';
 import { canEdit, deleteMyResult, inArtifact, loadAllResults, loadSelection, saveResult } from './src/backend';
-import { useEditor } from './src/editor';
+import { useEditor, EditorRole } from './src/editor';
 import Tiebreak from './src/Tiebreak';
 import { autoPicksAsync } from './src/wikidata';
 import { pickTrivia, triviaFor, triviaText } from './src/trivia';
@@ -167,7 +167,7 @@ export default function App() {
               ties={ed.ties.map((t) => (
                 <Tiebreak key={t.status.day} status={t.status} player={player!} group={gid} showDesc={!group.hideDesc} all={Array.isArray(allRes) ? allRes : null} onDone={ed.refresh} />
               ))}
-              adminLabel={allowed === 'all' ? 'Geburtstagskinder aussuchen (Admin)' : allowed[0] && isoDay(allowed[0]) === day ? 'Du warst gestern der Beste: Such die Geburtstagskinder für heute aus' : 'Du warst heute der Beste: Such die Geburtstagskinder für morgen aus'} />
+              adminNote={editorNote(ed.role, allowed === 'all', king)} />
           )}
           {screen === 'admin' && (
             <Admin today={today} group={gid} allowed={canOpenAdmin ? allowed : 'all'} onClose={() => { setScreen('loading'); loadRound(false, player, gid); }} />
@@ -185,7 +185,7 @@ export default function App() {
                 {ed.ties.map((t) => (
                   <Tiebreak key={t.status.day} status={t.status} player={player!} group={gid} showDesc={!group.hideDesc} all={Array.isArray(allRes) ? allRes : null} onDone={ed.refresh} />
                 ))}
-                {canOpenAdmin && allowed !== 'all' && <Btn label={allowed[0] && isoDay(allowed[0]) === day ? 'Du warst gestern der Beste: Such die Geburtstagskinder für heute aus' : 'Du warst heute der Beste: Such die Geburtstagskinder für morgen aus'} onPress={() => setScreen('admin')} />}
+                {ed.role && <EditorBox note={editorNote(ed.role, allowed === 'all', king)} king={king} onPress={canOpenAdmin ? () => setScreen('admin') : undefined} />}
               </>}
               onReset={() => { if (player) Promise.all([saveDay({ day, guesses: [], points: [], finished: false }, player, gid), deleteMyResult(gid, day)]).then(() => { setScreen('loading'); loadRound(false, player, gid); }); }} />
           )}
@@ -321,8 +321,36 @@ function Login({ onLogin }: { onLogin: (p: Player, pw: string, g: GroupId) => vo
   );
 }
 
-function Home({ today, group, count, answered, onStart, onAdmin, adminLabel, ties, player, onLogout }: {
-  today: Date; group: Group; count: number; answered: number; onStart: () => void; onAdmin?: () => void; adminLabel?: string; ties?: ReactNode; player: Player; onLogout: () => void;
+// Hinweis über dem Redaktions-Knopf: warum man (nicht) auswählen darf
+function editorNote(role: EditorRole | null, admin: boolean, king: boolean): string | null {
+  if (!role) return admin ? (king ? 'Als Admin dürfen Eure Geschätztheit jederzeit auswählen.' : 'Als Admin darfst du jederzeit auswählen.') : null;
+  const [g, h] = role.forToday ? ['gestern', 'heute'] : ['heute', 'morgen'];
+  if (role.kind === 'best') return king
+    ? `Eure Geschätztheit waren ${g} unübertroffen und bestimmen daher, wer ${h} vor den Thron tritt.`
+    : `Du warst ${g} der Beste, deshalb wählst du die Geburtstagskinder für ${h} aus.`;
+  if (role.kind === 'second') return king
+    ? `Eure Geschätztheit waren ${g} ausnahmsweise nur Zweiter. Da der Sieger schon die letzte Auswahl hatte, fällt die Ehre Euch zu.`
+    : `Du warst ${g} nur Zweiter, aber der Beste hat schon die letzte Runde ausgesucht. Deshalb bist du für ${h} dran.`;
+  return king
+    ? `Eure Geschätztheit waren ${g} abermals unübertroffen. Doch selbst die Krone darf nicht zweimal in Folge wählen, diesmal ist der Zweitplatzierte dran.`
+    : `Du warst ${g} der Beste, hast aber schon die letzte Runde ausgesucht. Zweimal hintereinander geht nicht, diesmal ist der Zweite dran.`;
+}
+
+function EditorBox({ note, king, onPress }: { note: string | null; king: boolean; onPress?: () => void }) {
+  return (
+    <View style={{ marginTop: 14 }}>
+      {note && <Text style={[s.small, { textAlign: 'center', marginBottom: onPress ? 8 : 0 }]}>{note}</Text>}
+      {onPress && (
+        <Pressable onPress={onPress} style={({ pressed }) => [s.adminBtn, { marginTop: 0 }, pressed && { transform: [{ scale: 0.98 }] }]}>
+          <Text style={s.adminBtnTxt}>{king ? 'Hofstaat: Untertanen auswählen' : 'Redaktion: Geburtstagskinder auswählen'}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+function Home({ today, group, count, answered, onStart, onAdmin, adminNote, ties, player, onLogout }: {
+  today: Date; group: Group; count: number; answered: number; onStart: () => void; onAdmin?: () => void; adminNote?: string | null; ties?: ReactNode; player: Player; onLogout: () => void;
 }) {
   const king = useContext(KingCtx);
   const total = birthdayEstimate(today);
@@ -356,11 +384,7 @@ function Home({ today, group, count, answered, onStart, onAdmin, adminLabel, tie
           ))}
         </View>
         <Text style={s.small}>{king ? 'Bei Verstorbenen zählt das Alter, das sie heute hätten. Wer während einer Frage den Thronsaal verlässt, erhält für diese Frage 0 Punkte, auch Eure Geschätztheit.' : 'Bei Verstorbenen zählt das Alter, das sie heute hätten. Wer die App während einer Frage verlässt, bekommt für diese Frage 0 Punkte.'}</Text>
-        {onAdmin && (
-          <Pressable onPress={onAdmin} style={({ pressed }) => [s.adminBtn, pressed && { transform: [{ scale: 0.98 }] }]}>
-            <Text style={s.adminBtnTxt}>{king && !adminLabel?.startsWith('Du warst') ? 'Hofstaat: Untertanen auswählen' : adminLabel}</Text>
-          </Pressable>
-        )}
+        {(onAdmin || adminNote) && <EditorBox note={adminNote ?? null} king={king} onPress={onAdmin} />}
         <Btn label={answered > 0 ? (king ? `Weiter mit Untertan ${answered + 1}` : `Weiter mit Person ${answered + 1}`) : (king ? 'Audienz eröffnen' : 'Runde starten')} onPress={onStart} disabled={count === 0} />
         {count === 0 && <Text style={s.small}>Sobald sie feststehen, geht es hier los. Die Seite schaut jede Minute von selbst nach.</Text>}
       </View>

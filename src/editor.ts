@@ -14,7 +14,32 @@ export type EditorInfo = {
   allowed: Date[] | 'all';
   ties: { status: RoundStatus; forDate: Date }[]; // offene Stechen, an denen ich beteiligt bin
   refresh: () => void;
+  role: EditorRole | null; // warum (nicht) ich auswähle, für den Hinweistext
 };
+
+export type EditorRole = { kind: 'best' | 'second' | 'blocked'; forToday: boolean };
+
+// Wer war am Vortag vorn, und wurde jemand übersprungen, weil er schon die letzte Runde gewählt hat?
+function rolesFor(player: Player, today: Date, st: (RoundStatus | null)[], all: PlayerResult[] | null): EditorRole | null {
+  for (let i = 0; i < 2; i++) {
+    const s = st[i];
+    if (!s) continue;
+    const d = addDays(today, i);
+    if (all?.some((r) => r.day === isoDay(d))) continue; // schon gestartet
+    const prev = isoDay(addDays(d, -1));
+    const tot: Record<string, number> = {};
+    (all ?? []).filter((r) => r.day === prev).forEach((r) => { tot[r.player] = r.total; });
+    const max = Math.max(-1, ...Object.values(tot));
+    const sk = s.skipped ?? null;
+    const forToday = i === 0;
+    if (sk === player && tot[player] === max && max > 0 && (s.state === 'picker' || s.state === 'tie')) return { kind: 'blocked', forToday };
+    if (s.state === 'picker' && s.pickers?.includes(player)) {
+      const second = !!sk && sk !== player && (tot[sk] ?? -1) > (tot[player] ?? -1);
+      return { kind: second ? 'second' : 'best', forToday };
+    }
+  }
+  return null;
+}
 
 export function useEditor(player: Player | null, group: string, today: Date, all: PlayerResult[] | null, artifactEditor: boolean): EditorInfo {
   const [st, setSt] = useState<(RoundStatus | null)[]>([null, null]);
@@ -33,10 +58,11 @@ export function useEditor(player: Player | null, group: string, today: Date, all
   }, [player, group, iso, today, tick]);
 
   // Testgruppen spielen die MELLON-Auswahl: keine eigene Redaktion, kein Stechen
-  if (!player || group !== 'mellon') return { allowed: [], ties: [], refresh };
-  if (inArtifact()) return { allowed: artifactEditor && player === ADMIN && group === 'mellon' ? 'all' : [], ties: [], refresh };
+  if (!player || group !== 'mellon') return { allowed: [], ties: [], refresh, role: null };
+  if (inArtifact()) return { allowed: artifactEditor && player === ADMIN && group === 'mellon' ? 'all' : [], ties: [], refresh, role: null };
+  const role = rolesFor(player, today, st, all);
   if (player === ADMIN) {
-    return { allowed: 'all', ties: tiesFor(player, today, st), refresh };
+    return { allowed: 'all', ties: tiesFor(player, today, st), refresh, role };
   }
   const allowed: Date[] = [];
   [today, addDays(today, 1)].forEach((d, i) => {
@@ -44,7 +70,7 @@ export function useEditor(player: Player | null, group: string, today: Date, all
     const started = !!all?.some((r) => r.day === isoDay(d));
     if (s?.state === 'picker' && s.pickers?.includes(player) && !started) allowed.push(d);
   });
-  return { allowed, ties: tiesFor(player, today, st), refresh };
+  return { allowed, ties: tiesFor(player, today, st), refresh, role };
 }
 
 function tiesFor(player: Player, today: Date, st: (RoundStatus | null)[]) {
