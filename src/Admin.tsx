@@ -1,8 +1,8 @@
 // Redaktion: pro Tag die Geburtstagskinder für das Quiz auswählen.
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { autoPicks, candidatesFor, dayKey, hint, isoDay, MAX_PICK, Person } from './game';
-import { liveCandidates } from './wikidata';
+import { candidatesFor, dayKey, hint, isoDay, MAX_PICK, Person } from './game';
+import { autoPicksAsync, liveCandidates } from './wikidata';
 import { GroupId, GROUPS } from './players';
 import { backendAvailable, loadSelection, saveSelection, Selection } from './backend';
 import { C, R } from './theme';
@@ -42,7 +42,7 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
     loadSelection(key, isoDay(day), group).then((r) => {
       if (!alive) return;
       if (r.selection) { setIds(r.selection.ids); setCustom(r.selection.custom); setStatus('saved'); }
-      else { setIds(autoPicks(key).map((p) => p.id)); setCustom([]); setStatus(r.status === 'offline' ? 'offline' : 'auto'); }
+      else { setCustom([]); setStatus(r.status === 'offline' ? 'offline' : 'auto'); autoPicksAsync(key).then((a) => { if (alive) setIds(a.map((p) => p.id)); }); }
     });
     return () => { alive = false; };
   }, [key, group]);
@@ -87,7 +87,7 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
   const resetAuto = async () => {
     setStatus('saving');
     const ok = await saveSelection(key, null, isoDay(day), group);
-    setIds(autoPicks(key).map((p) => p.id)); setCustom([]);
+    setIds((await autoPicksAsync(key)).map((p) => p.id)); setCustom([]);
     setStatus(ok ? 'auto' : 'error');
   };
 

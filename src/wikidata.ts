@@ -72,3 +72,20 @@ export function liveCandidates(key: string): Promise<Person[]> {
   }
   return mem[key];
 }
+
+// Automatische Vorauswahl für Tage ohne mitgelieferte Daten: wie im Build-Skript
+// 5 deutsch (ab 1900), 3 international (ab 1900), 2 historisch (vor 1900), nach Bekanntheit.
+import { autoPicks } from './game';
+export async function autoPicksAsync(key: string): Promise<Person[]> {
+  const fixed = autoPicks(key);
+  if (fixed.length) return fixed;
+  const c = await liveCandidates(key);
+  const yr = (p: Person) => parseInt(p.birth, 10);
+  const pick: Person[] = [];
+  const take = (arr: Person[], n: number) => { for (const x of arr) { if (n <= 0) break; if (!pick.includes(x)) { pick.push(x); n--; } } };
+  take(c.filter((x) => x.german && yr(x) >= 1900), 5);
+  take(c.filter((x) => !x.german && yr(x) >= 1900), 3);
+  take(c.filter((x) => yr(x) < 1900), 2);
+  take(c, 10 - pick.length);
+  return pick;
+}

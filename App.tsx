@@ -10,6 +10,8 @@ import { DayResult, loadDay, saveDay } from './src/storage';
 import { canEdit, deleteMyResult, inArtifact, loadSelection, saveResult } from './src/backend';
 import { useEditor } from './src/editor';
 import Tiebreak from './src/Tiebreak';
+import { autoPicksAsync } from './src/wikidata';
+import { pickTrivia, triviaFor, triviaText } from './src/trivia';
 import { Eternal, isRevealed, TipsBox, useAllResults } from './src/Social';
 import { checkGroupPassword, checkPassword, Group, GroupId, GROUPS, groupsOf, loadGroup, loadPlayer, Player, saveGroup, savePlayer } from './src/players';
 import Admin from './src/Admin';
@@ -57,14 +59,14 @@ export default function App() {
     const stored = g ?? (await loadGroup());
     const gg: GroupId = stored && mine.includes(stored) ? stored : mine[0] ?? 'mellon';
     setGid(gg);
-    const [r, sel] = await Promise.all([loadDay(day, who, gg), loadSelection(dayKey(today), isoDay(today), gg)]);
+    const [r, sel, auto] = await Promise.all([loadDay(day, who, gg), loadSelection(dayKey(today), isoDay(today), gg), autoPicksAsync(dayKey(today))]);
     if (r && r.guesses.length > 0) {
       // Wer schon angefangen hat, behält seine Runde. Neuladen während einer Frage zählt 0 Punkte.
-      setPeople(r.people?.length ? r.people : roundFor(today, sel.selection));
+      setPeople(r.people?.length ? r.people : roundFor(today, sel.selection, auto));
       setResult(r);
       setScreen(goAdmin ? 'admin' : r.finished ? 'summary' : 'home');
     } else {
-      setPeople(roundFor(today, sel.selection));
+      setPeople(roundFor(today, sel.selection, auto));
       setResult({ day, guesses: [], points: [], finished: false });
       setScreen(goAdmin ? 'admin' : 'home');
     }
@@ -133,7 +135,7 @@ export default function App() {
             <Question key={idx} person={people[idx]} n={idx + 1} total={people.length} onAnswer={answer} showDesc={!group.hideDesc} />
           )}
           {screen === 'reveal' && people[idx] && (
-            <Reveal person={people[idx]} guess={result.guesses[idx]} today={today} player={player ?? ''}
+            <Reveal person={people[idx]} guess={result.guesses[idx]} today={today} player={player ?? ''} index={idx} round={people}
               last={idx === people.length - 1} onNext={next} />
           )}
           {screen === 'summary' && (
@@ -366,20 +368,48 @@ function guessText(g?: Guess) {
   return `${g.age ?? '?'}, ${g.alive == null ? '?' : g.alive ? 'lebt' : 'verstorben'}`;
 }
 
-// Nach jeder Frage: nur die Behauptung, noch keine Auflösung. Aufgelöst wird, wenn alle gespielt haben.
-function Reveal({ person, guess, today, last, onNext, player }: {
-  person: Person; guess: Guess; today: Date; last: boolean; onNext: () => void; player: string;
+// Nach jeder Frage: nur die Behauptung (in wechselnden Worten), dazu ein Trivia vom Tag. Aufgelöst wird, wenn alle gespielt haben.
+const gen = (n: string) => (/[sßxz]$/.test(n) ? `${n}'` : `${n}s`);
+function claimText(p: string, N: ReactNode, Y: ReactNode, alive: boolean | null, v: number): ReactNode {
+  if (alive == null) return <>{p} behauptet, dass {N} im Jahr {Y} geboren wurde. Ob noch am Leben: keine Angabe.</>;
+  const live = [
+    <>{p} behauptet, dass {N} im Jahr {Y} geboren wurde und noch am Leben ist.</>,
+    <>Laut {p} kam {N} {Y} zur Welt und weilt noch unter uns.</>,
+    <>{p} legt sich fest: {N}, Jahrgang {Y}, lebt.</>,
+    <>{p} ist sich sicher: {N} wurde {Y} geboren und ist quicklebendig.</>,
+    <>Nach {gen(p)} Rechnung ist {N} Jahrgang {Y} und noch am Leben.</>,
+    <>{p} tippt: {N} erblickte {Y} das Licht der Welt und ist noch da.</>,
+  ];
+  const dead = [
+    <>{p} behauptet, dass {N} im Jahr {Y} geboren wurde und bereits verstorben ist.</>,
+    <>Laut {p} kam {N} {Y} zur Welt und ist inzwischen verstorben.</>,
+    <>{p} legt sich fest: {N}, Jahrgang {Y}, ist nicht mehr unter uns.</>,
+    <>{p} ist sich sicher: {N} wurde {Y} geboren und hat das Zeitliche gesegnet.</>,
+    <>Nach {gen(p)} Rechnung ist {N} Jahrgang {Y} und bereits gestorben.</>,
+    <>{p} tippt: {N} erblickte {Y} das Licht der Welt und ist schon von uns gegangen.</>,
+  ];
+  const list = alive ? live : dead;
+  return list[v % list.length];
+}
+
+function Reveal({ person, guess, today, last, onNext, player, index, round }: {
+  person: Person; guess: Guess; today: Date; last: boolean; onNext: () => void; player: string; index: number; round: Person[];
 }) {
   const year = guess.age != null ? today.getFullYear() - guess.age : null;
+  const [trivia, setTrivia] = useState<string | null>(null);
+  useEffect(() => {
+    let alive = true;
+    triviaFor(dayKey(today)).then((l) => {
+      const t = pickTrivia(l, isoDay(today), index, round);
+      if (alive && t) setTrivia(triviaText(t, today.getFullYear()));
+    });
+    return () => { alive = false; };
+  }, [index]);
+  const N = <Text style={s.claimStrong}>{person.name}</Text>;
   let text: ReactNode;
-  if (guess.leftApp) text = <>{player} hat die App verlassen und gibt für <Text style={s.claimStrong}>{person.name}</Text> keinen Tipp ab.</>;
-  else if (year == null) text = <>{player} hat bei <Text style={s.claimStrong}>{person.name}</Text> kein Alter eingegeben.</>;
-  else text = (
-    <>
-      {player} behauptet, dass <Text style={s.claimStrong}>{person.name}</Text> im Jahr <Text style={s.claimStrong}>{year}</Text> geboren wurde
-      {guess.alive === true ? ' und noch am Leben ist.' : guess.alive === false ? ' und bereits verstorben ist.' : '. Ob noch am Leben: keine Angabe.'}
-    </>
-  );
+  if (guess.leftApp) text = <>{player} hat die App verlassen und gibt für {N} keinen Tipp ab.</>;
+  else if (year == null) text = <>{player} hat bei {N} kein Alter eingegeben.</>;
+  else text = claimText(player, N, <Text style={s.claimStrong}>{year}</Text>, guess.alive, index + today.getDate());
   return (
     <View>
       <View style={s.card}>
@@ -387,6 +417,12 @@ function Reveal({ person, guess, today, last, onNext, player }: {
         <Text style={s.claim}>{text}</Text>
         {guess.whoDis && <Text style={s.small}>Und gibt zu: Who dis? Keine Ahnung, wer das ist.</Text>}
         {guess.timedOut && <Text style={s.small}>Die Zeit war abgelaufen.</Text>}
+        {!!trivia && (
+          <View style={s.trivia}>
+            <Text style={s.triviaKicker}>An diesem Tag</Text>
+            <Text style={s.triviaTxt}>{trivia}</Text>
+          </View>
+        )}
         <Text style={s.small}>Ob das stimmt, siehst du, sobald alle gespielt haben.</Text>
         <Btn label={last ? 'Zur Übersicht' : 'Nächste Person'} onPress={onNext} />
       </View>
@@ -517,6 +553,9 @@ const s = StyleSheet.create({
   wdTxt: { fontSize: 15, color: C.ink },
   claim: { fontSize: 22, lineHeight: 31, color: C.ink, marginTop: 4 },
   claimStrong: { fontWeight: '600' },
+  trivia: { marginTop: 18, paddingLeft: 12, borderLeftWidth: 3, borderLeftColor: C.mint },
+  triviaKicker: { fontSize: 12, fontWeight: '700', letterSpacing: 1, textTransform: 'uppercase', color: C.mint, marginBottom: 4 },
+  triviaTxt: { fontSize: 15, lineHeight: 21, color: C.mint },
   whoDis: { alignItems: 'center', paddingVertical: 12, marginTop: 4 },
   userBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
   userTxt: { fontSize: 15, fontWeight: '600', color: C.ink },

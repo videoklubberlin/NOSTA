@@ -70,10 +70,10 @@ export function resolveSelection(key: string, sel: Selection): Person[] {
   return sel.ids.map((id) => all.find((p) => p.id === id)).filter((p): p is Person => !!p);
 }
 
-export function roundFor(date: Date, sel?: Selection | null): Person[] {
+export function roundFor(date: Date, sel?: Selection | null, auto?: Person[]): Person[] {
   const key = dayKey(date);
   const chosen = sel ? resolveSelection(key, sel) : [];
-  const list: Person[] = (chosen.length > 0 ? chosen : autoPicks(key)).slice(0, MAX_PICK);
+  const list: Person[] = (chosen.length > 0 ? chosen : auto?.length ? auto : autoPicks(key)).slice(0, MAX_PICK);
   const rand = rng(date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate());
   for (let i = list.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));
