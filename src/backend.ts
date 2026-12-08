@@ -192,3 +192,9 @@ export async function startTiebreak(group: string, day: string, person: TiePerso
 export async function tiebreakGuess(group: string, day: string, age: number | null): Promise<boolean> {
   try { return await sbRpc('tiebreak_guess', { ...(await creds()), p_group: group, p_day: day, p_age: age }); } catch { return false; }
 }
+
+// Testmodus (nur Admin): eigenes Tagesergebnis in der Datenbank löschen
+export async function deleteMyResult(group: string, day: string): Promise<boolean> {
+  if (inArtifact()) return false;
+  try { return await sbRpc('delete_my_result', { ...(await creds()), p_group: group, p_day: day }); } catch { return false; }
+}

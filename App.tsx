@@ -7,7 +7,7 @@ import {
   ageAtDeath, ageToday, berlinToday, birthdayEstimate, dayKey, fmtDate, Guess, hint, isoDay, Person, QUESTION_SECONDS, roundFor, score,
 } from './src/game';
 import { DayResult, loadDay, saveDay } from './src/storage';
-import { canEdit, inArtifact, loadSelection, saveResult } from './src/backend';
+import { canEdit, deleteMyResult, inArtifact, loadSelection, saveResult } from './src/backend';
 import { useEditor } from './src/editor';
 import Tiebreak from './src/Tiebreak';
 import { Eternal, isRevealed, TipsBox, useAllResults } from './src/Social';
@@ -144,7 +144,7 @@ export default function App() {
                 ))}
                 {canOpenAdmin && allowed !== 'all' && <Btn label={`Du hast gewonnen! Stelle die Runde für ${allowed[0] && isoDay(allowed[0]) === day ? 'heute' : 'morgen'} zusammen`} onPress={() => setScreen('admin')} />}
               </>}
-              onReset={() => { if (player) saveDay({ day, guesses: [], points: [], finished: false }, player, gid).then(() => { setScreen('loading'); loadRound(false, player, gid); }); }} />
+              onReset={() => { if (player) Promise.all([saveDay({ day, guesses: [], points: [], finished: false }, player, gid), deleteMyResult(gid, day)]).then(() => { setScreen('loading'); loadRound(false, player, gid); }); }} />
           )}
         </View>
       </ScrollView>
@@ -437,7 +437,7 @@ function Summary({ people, result, today, onReset, player, group, extra }: { peo
       {/* Nur im Prototyp: erlaubt erneutes Testen. In der echten App gibt es einen Versuch pro Tag. */}
       {player === 'Robin' && (
         <Pressable onPress={onReset} style={s.whoDis}>
-          <Text style={s.resetTxt}>Testmodus: Runde zurücksetzen (überschreibt dein heutiges Ergebnis)</Text>
+          <Text style={s.resetTxt}>Testmodus: Runde zurücksetzen (löscht dein heutiges Ergebnis)</Text>
         </Pressable>
       )}
     </View>
