@@ -12,6 +12,8 @@ export type Person = {
   german: boolean;
   pop?: number;
   wiki?: string;
+  links?: number;
+  sex?: 'm' | 'w' | '';
 };
 
 export type Guess = {

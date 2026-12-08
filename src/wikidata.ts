@@ -7,7 +7,7 @@ const ENDPOINT = 'https://qlever.cs.uni-freiburg.de/api/wikidata';
 const DE = new Set(['Q183', 'Q7318', 'Q41304', 'Q713750', 'Q16957', 'Q43287', 'Q27306', 'Q151624', 'Q150981']);
 
 const query = (m: number, d: number) => `PREFIX wd: <http://www.wikidata.org/entity/> PREFIX wdt: <http://www.wikidata.org/prop/direct/> PREFIX wikibase: <http://wikiba.se/ontology#> PREFIX schema: <http://schema.org/> PREFIX rdfs: <http://www.w3.org/2000/01/rdf-schema#> PREFIX p: <http://www.wikidata.org/prop/> PREFIX psv: <http://www.wikidata.org/prop/statement/value/> PREFIX ps: <http://www.wikidata.org/prop/statement/>
-SELECT ?p (SAMPLE(?l) AS ?label) (SAMPLE(?le) AS ?labelEn) (SAMPLE(?ds) AS ?desc) (MIN(?b) AS ?birth) (MIN(?dd) AS ?death) (SAMPLE(?sl) AS ?links) (GROUP_CONCAT(DISTINCT STR(?cc); separator=",") AS ?cit) (MAX(?fol) AS ?followers) (SAMPLE(?art) AS ?article) WHERE {
+SELECT ?p (SAMPLE(?l) AS ?label) (SAMPLE(?le) AS ?labelEn) (SAMPLE(?ds) AS ?desc) (MIN(?b) AS ?birth) (MIN(?dd) AS ?death) (SAMPLE(?sl) AS ?links) (GROUP_CONCAT(DISTINCT STR(?cc); separator=",") AS ?cit) (MAX(?fol) AS ?followers) (SAMPLE(?art) AS ?article) (SAMPLE(?sx) AS ?sex) WHERE {
 ?p wdt:P31 wd:Q5 .
 ?p p:P569/psv:P569 ?bn . ?bn wikibase:timeValue ?b ; wikibase:timePrecision 11 .
 FILTER(MONTH(?b)=${m} && DAY(?b)=${d})
@@ -16,6 +16,7 @@ FILTER(MONTH(?b)=${m} && DAY(?b)=${d})
 ?p p:P569/ps:P569 ?ball .
 OPTIONAL{?p wdt:P570 ?dd}
 OPTIONAL{?p wdt:P27 ?cc}
+OPTIONAL{?p wdt:P21 ?sx}
 OPTIONAL{?p p:P8687/ps:P8687 ?fol}
 OPTIONAL{?p rdfs:label ?l FILTER(LANG(?l)="de")}
 OPTIONAL{?p rdfs:label ?le FILTER(LANG(?le)="en")}
@@ -24,7 +25,7 @@ OPTIONAL{?p schema:description ?ds FILTER(LANG(?ds)="de")}
 
 type B = Record<string, { value: string } | undefined>;
 const mem: Record<string, Promise<Person[]>> = {};
-const CACHE = (key: string) => `nosta:wd:v3:${key}`;
+const CACHE = (key: string) => `nosta:wd:v4:${key}`;
 
 async function fetchDay(key: string): Promise<Person[]> {
   const [m, d] = key.split('-').map(Number);
@@ -43,6 +44,8 @@ async function fetchDay(key: string): Promise<Person[]> {
           birth: (x.birth?.value ?? '').replace(/T.*/, ''),
           death: x.death ? x.death.value.replace(/T.*/, '') : '',
           german: cit.some((q) => DE.has(q)),
+          sex: /(Q6581097|Q2449503)$/.test(x.sex?.value ?? '') ? 'm' : /(Q6581072|Q1052281)$/.test(x.sex?.value ?? '') ? 'w' : '',
+          links: +(x.links?.value ?? 0),
           wiki: x.article ? decodeURIComponent(x.article.value.split('/wiki/').pop() ?? '') : '',
           pop: Math.round(+(x.links?.value ?? 0) + (fol > 0 ? 20 * Math.max(0, Math.log10(fol) - 3) : 0)),
         } as Person,
@@ -114,10 +117,16 @@ export function liveCandidates(key: string): Promise<Person[]> {
 // Automatik und Notfall: Wikipedia-Sprachversionen (+ Social-Media-Bonus), Deutsche mit Bonus – auf allen Geräten gleich.
 export const GERMAN_BONUS = 25;
 export const rank = (p: Person) => (p.pop ?? 0) + (p.german ? GERMAN_BONUS : 0);
-export const byRank = (list: Person[], views?: Views | null) =>
-  views && Object.keys(views).length
-    ? [...list].sort((a, b) => (views[b.id] ?? 0) - (views[a.id] ?? 0) || rank(b) - rank(a))
-    : [...list].sort((a, b) => rank(b) - rank(a));
+// Mischung: Aufrufe (wie bekannt in Deutschland) und Sprachversionen (wie bekannt in der Welt), beides logarithmisch.
+// Beispiel 9.12.: Kirk Douglas 9,6 · Judi Dench 9,4 · Fritz Haber 9,0 · Hazel Brugger 8,7 · LaFee 8,3
+export const mixScore = (p: Person, views: Views) => Math.log10((views[p.id] ?? 0) + 1) + 1.5 * Math.log10(Math.max(1, p.links ?? p.pop ?? 1));
+export function byRank(list: Person[], views?: Views | null, by: '' | 'views' | 'links' = ''): Person[] {
+  const l = [...list];
+  if (by === 'links') return l.sort((a, b) => (b.links ?? b.pop ?? 0) - (a.links ?? a.pop ?? 0));
+  if (!views || !Object.keys(views).length) return l.sort((a, b) => rank(b) - rank(a));
+  if (by === 'views') return l.sort((a, b) => (views[b.id] ?? 0) - (views[a.id] ?? 0));
+  return l.sort((a, b) => mixScore(b, views) - mixScore(a, views) || rank(b) - rank(a));
+}
 
 // Automatische Auswahl (nur wenn niemand auswählt): die 10 bekanntesten Geburtstagskinder des Tages.
 import { autoPicks } from './game';

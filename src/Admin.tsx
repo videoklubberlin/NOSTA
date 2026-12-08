@@ -23,6 +23,8 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
   const [status, setStatus] = useState<Status>('loading');
   const [query, setQuery] = useState('');
   const [filter, setFilter] = useState<'alle' | 'de' | 'int'>('alle');
+  const [sex, setSex] = useState<'alle' | 'm' | 'w'>('alle');
+  const [sortBy, setSortBy] = useState<'' | 'views' | 'links'>(''); // leer = Mischung
   const [showForm, setShowForm] = useState(false);
   const [live, setLive] = useState<Person[] | 'loading'>('loading');
   const [limit, setLimit] = useState(60);
@@ -58,18 +60,19 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
   const all = useMemo(() => {
     const seen = new Set<string>();
     const out: Person[] = [];
-    const liveList = Array.isArray(live) ? byRank(live, views) : [];
+    const liveList = Array.isArray(live) ? byRank(live, views, sortBy) : [];
     for (const p of [...(liveList.length ? liveList : candidatesFor(key)), ...candidatesFor(key), ...custom]) {
       if (!seen.has(p.id)) { seen.add(p.id); out.push(p); }
     }
     return out;
-  }, [key, custom, live, views]);
+  }, [key, custom, live, views, sortBy]);
   const byId = (id: string) => all.find((p) => p.id === id);
   const selected = ids.map(byId).filter((p): p is Person => !!p);
 
   const visible = all.filter((p) => {
     if (query && !`${p.name} ${showDesc ? p.desc : ''}`.toLowerCase().includes(query.toLowerCase())) return false;
-    if (filter === 'de') return p.german;
+    if (sex !== 'alle' && p.sex !== sex) return false;
+    if (filter === 'de') return !!p.german;
     if (filter === 'int') return !p.german;
     return true;
   });
@@ -162,7 +165,7 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
         {showForm && (
           <AddForm dayKey={key} onAdd={(p) => { setCustom((c) => [...c, p]); setIds((cur) => (cur.length >= MAX_PICK ? cur : [...cur, p.id])); setStatus('dirty'); setShowForm(false); }} />
         )}
-        <Text style={s.small}>Sortiert nach Bekanntheit in Deutschland (Aufrufe der deutschen Wikipedia, letzte 10 Jahre). Alter und Jahrgang bleiben verborgen, damit du selbst noch mitraten kannst.</Text>
+        <Text style={s.small}>Ohne Auswahl sortiert nach Bekanntheit: Mischung aus Aufrufen der deutschen Wikipedia (letzte 10 Jahre) und Zahl der Sprachversionen. Alter und Jahrgang bleiben verborgen, damit du selbst noch mitraten kannst.</Text>
         {Array.isArray(live) && live.length > 0 && !views && (
           <Text style={s.note}>Ermittle die Bekanntheit{vProg ? ` … ${vProg[0]} von ${vProg[1]}` : ' …'}. Die Liste sortiert sich gleich neu.</Text>
         )}
@@ -175,6 +178,21 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
           {([['alle', 'Alle'], ['de', 'Deutsch'], ['int', 'International']] as const).map(([k, l]) => (
             <Pressable key={k} onPress={() => setFilter(k)} style={[s.chip, filter === k && s.chipOn]}>
               <Text style={[s.chipTxt, filter === k && { color: '#fff' }]}>{l}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <View style={s.filters}>
+          {([['alle', 'Alle'], ['m', 'Männer'], ['w', 'Frauen']] as const).map(([k, l]) => (
+            <Pressable key={k} onPress={() => setSex(k)} style={[s.chip, sex === k && s.chipOn]}>
+              <Text style={[s.chipTxt, sex === k && { color: '#fff' }]}>{l}</Text>
+            </Pressable>
+          ))}
+        </View>
+        <View style={s.filters}>
+          <Text style={[s.small, { alignSelf: 'center', marginTop: 0 }]}>Sortieren:</Text>
+          {([['views', 'Aufrufe DE'], ['links', 'Sprachversionen']] as const).map(([k, l]) => (
+            <Pressable key={k} onPress={() => setSortBy((v) => (v === k ? '' : k))} style={[s.chip, sortBy === k && s.chipOn]}>
+              <Text style={[s.chipTxt, sortBy === k && { color: '#fff' }]}>{l}</Text>
             </Pressable>
           ))}
         </View>
