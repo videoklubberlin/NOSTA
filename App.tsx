@@ -292,10 +292,10 @@ function Home({ today, group, count, answered, onStart, onAdmin, adminLabel, tie
       <View style={s.card}>
         <Text style={s.kicker}>{dateText} · Edition Deutschland · {group.name}</Text>
         <Text style={s.h1}>{`${total.toLocaleString('de-DE')} Menschen haben heute Geburtstag.`}</Text>
+        <Text style={[s.small, { marginTop: 2, marginBottom: 2 }]}>(Hochrechnung aus Weltbevölkerung und Geburtstagsverteilung)</Text>
         {count > 0
           ? <Text style={s.picked}>Für das Quiz {count === 1 ? 'wurde 1 Person' : `wurden ${count} Leute`} ausgewählt.</Text>
           : <Text style={s.picked}>Die Redaktion wählt die Geburtstagskinder für heute noch aus.</Text>}
-        <Text style={[s.small, { marginTop: 0, marginBottom: 6 }]}>Hochrechnung aus Weltbevölkerung und Geburtstagsverteilung.</Text>
         <Text style={s.body}>Wie alt werden sie heute, und leben sie noch? Lass dir so viel Zeit, wie du willst, aber du hast nur einen Versuch.</Text>
         <View style={s.rules}>
           {[
@@ -517,7 +517,7 @@ const s = StyleSheet.create({
   logo: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center' },
   logoText: { fontSize: 72, fontWeight: '700', color: C.ink, letterSpacing: 1, lineHeight: 76, marginBottom: 0 },
   candles: { marginLeft: 6 },
-  picked: { fontSize: 18, color: C.flame, fontWeight: '500', marginTop: 6, marginBottom: 4 },
+  picked: { fontSize: 18, color: C.flame, fontWeight: '500', marginTop: 12, marginBottom: 4 },
   tagline: { textAlign: 'center', color: C.ink, fontSize: 17, fontWeight: '400', marginTop: 6 },
   card: { backgroundColor: C.card, borderRadius: R.card, padding: 20, marginBottom: 14, borderWidth: 0 },
   kicker: { color: C.soft, fontSize: 14, fontWeight: '500', marginBottom: 8 },
