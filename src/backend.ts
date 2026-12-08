@@ -1,0 +1,164 @@
+// Gemeinsamer Speicher: Tagesauswahl der Redaktion und Ergebnisse der Spieler.
+// Läuft die App als Claude-Artifact, nutzt sie die Artifact-Datenbank.
+// Überall sonst (Vercel, später iOS/Android) nutzt sie Supabase.
+import type { Guess, Person } from './game';
+import { SUPABASE_KEY, SUPABASE_URL } from './config';
+import { loadPass, loadPlayer } from './players';
+
+// ---------- Supabase (REST, ohne Zusatzbibliothek) ----------
+const H = { apikey: SUPABASE_KEY, 'Content-Type': 'application/json' };
+async function sbGet<T>(path: string): Promise<T> {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/${path}`, { headers: H });
+  if (!r.ok) throw new Error(String(r.status));
+  return r.json() as Promise<T>;
+}
+async function sbRpc(fn: string, body: unknown): Promise<boolean> {
+  const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/${fn}`, { method: 'POST', headers: H, body: JSON.stringify(body) });
+  return r.ok;
+}
+async function creds() {
+  const [player, pass] = await Promise.all([loadPlayer(), loadPass()]);
+  return { p_player: player ?? '', p_pass: pass };
+}
+// Fürs Anmelden: prüft das Passwort auf dem Server (falls erreichbar)
+export async function checkLoginRemote(player: string, pass: string): Promise<boolean | null> {
+  if (inArtifact()) return null;
+  try {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/check_login`, { method: 'POST', headers: H, body: JSON.stringify({ p_player: player, p_pass: pass }) });
+    if (!r.ok) return null;
+    return (await r.json()) === true;
+  } catch { return null; }
+}
+
+export type Selection = { ids: string[]; custom: Person[] };
+
+type Snap = { exists: boolean; data: () => unknown };
+type DocRef = { get: () => Promise<Snap>; set: (d: unknown) => Promise<void>; delete: () => Promise<void> };
+type QuerySnap = { docs: Snap[] };
+type Query = { get: () => Promise<QuerySnap> };
+type Coll = Query & { where: (f: string, op: string, v: unknown) => Query };
+type Db = { doc: (path: string) => DocRef; collection: (path: string) => Coll };
+
+const claudeApi = () => (globalThis as { claude?: { use?: (n: string) => Promise<unknown> } }).claude;
+
+let dbPromise: Promise<Db | null> | null = null;
+function getDb(): Promise<Db | null> {
+  if (!dbPromise) {
+    const c = claudeApi();
+    dbPromise = c?.use ? c.use('db').then((d) => (d as Db) ?? null).catch(() => null) : Promise.resolve(null);
+  }
+  return dbPromise;
+}
+
+function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
+  return new Promise((resolve) => {
+    const t = setTimeout(() => resolve(fallback), ms);
+    p.then((v) => { clearTimeout(t); resolve(v); }).catch(() => { clearTimeout(t); resolve(fallback); });
+  });
+}
+
+const inArtifact = () => !!claudeApi()?.use;
+export const backendAvailable = () => true;
+
+function clean(x: unknown): Selection | null {
+  if (!x || typeof x !== 'object') return null;
+  const o = x as { ids?: unknown; custom?: unknown };
+  const ids = Array.isArray(o.ids) ? o.ids.filter((i): i is string => typeof i === 'string') : [];
+  const custom = Array.isArray(o.custom)
+    ? o.custom.filter((p): p is Person => !!p && typeof p === 'object' && typeof (p as Person).name === 'string')
+        .map((p) => ({ id: String(p.id), name: String(p.name), desc: String(p.desc ?? ''), birth: String(p.birth), death: String(p.death ?? ''), german: !!p.german }))
+    : [];
+  return { ids, custom };
+}
+
+export type LoadResult = { status: 'ok' | 'none' | 'offline'; selection: Selection | null };
+
+export async function loadSelection(day: string): Promise<LoadResult> {
+  const run = async (): Promise<LoadResult> => {
+    if (!inArtifact()) {
+      const rows = await sbGet<{ ids: string[]; custom: unknown }[]>(`days?day=eq.${encodeURIComponent(day)}&select=ids,custom`);
+      return rows.length ? { status: 'ok', selection: clean(rows[0]) } : { status: 'none', selection: null };
+    }
+    const db = await getDb();
+    if (!db) return { status: 'offline', selection: null };
+    const snap = await db.doc(`days/${day}`).get();
+    if (!snap.exists) return { status: 'none', selection: null };
+    return { status: 'ok', selection: clean(snap.data()) };
+  };
+  return withTimeout(run(), 8000, { status: 'offline', selection: null } as LoadResult);
+}
+
+export async function saveSelection(day: string, sel: Selection | null): Promise<boolean> {
+  try {
+    if (!inArtifact()) {
+      return await sbRpc('save_selection', { ...(await creds()), p_day: day, p_ids: sel ? sel.ids : null, p_custom: sel ? sel.custom : null });
+    }
+    const db = await withTimeout(getDb(), 8000, null);
+    if (!db) return false;
+    const ref = db.doc(`days/${day}`);
+    if (sel) await ref.set({ ids: sel.ids, custom: sel.custom, savedAt: Date.now() });
+    else await ref.delete();
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+// Darf diese Person die Redaktion öffnen? (im Artifact: Besitzer oder Bearbeiter)
+export async function canEdit(): Promise<boolean> {
+  const c = claudeApi();
+  if (!c?.use) return true; // außerhalb von Claude prüft der Server beim Speichern
+  try {
+    const user = (await withTimeout(c.use('user'), 8000, null)) as { isOwner?: () => Promise<boolean>; canEdit?: () => Promise<boolean> } | null;
+    if (!user) return false;
+    return !!((await user.isOwner?.()) || (await user.canEdit?.()));
+  } catch {
+    return false;
+  }
+}
+
+// Ergebnisse der Spieler (für die Tagesrangliste)
+export type RoundPerson = { id: string; name: string; birth: string; death: string };
+export type PlayerResult = {
+  day: string; player: string; points: number[]; total: number; finished: boolean;
+  guesses?: Guess[]; people?: RoundPerson[];
+};
+
+export async function saveResult(r: PlayerResult): Promise<boolean> {
+  try {
+    if (!inArtifact()) {
+      const c = await creds();
+      if (!c.p_player) return false;
+      return await sbRpc('save_result', { ...c, p_day: r.day, p_data: { ...r, player: c.p_player, savedAt: Date.now() } });
+    }
+    const db = await withTimeout(getDb(), 8000, null);
+    if (!db) return false;
+    await db.doc(`results/${r.day}_${r.player}`).set({ ...r, savedAt: Date.now() });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export async function loadResults(day: string): Promise<PlayerResult[] | null> {
+  const run = async () => {
+    if (!inArtifact()) return (await sbGet<{ data: PlayerResult }[]>(`results?day=eq.${encodeURIComponent(day)}&select=data`)).map((x) => x.data).filter((r) => r && typeof r.player === 'string');
+    const db = await getDb();
+    if (!db) return null;
+    const snap = await db.collection('results').where('day', '==', day).get();
+    return snap.docs.map((d) => d.data() as PlayerResult).filter((r) => r && typeof r.player === 'string');
+  };
+  return withTimeout(run().catch(() => null), 8000, null);
+}
+
+// Alle gespeicherten Ergebnisse (für die ewige Rangliste)
+export async function loadAllResults(): Promise<PlayerResult[] | null> {
+  const run = async () => {
+    if (!inArtifact()) return (await sbGet<{ data: PlayerResult }[]>('results?select=data')).map((x) => x.data).filter((r) => r && typeof r.player === 'string');
+    const db = await getDb();
+    if (!db) return null;
+    const snap = await db.collection('results').get();
+    return snap.docs.map((d) => d.data() as PlayerResult).filter((r) => r && typeof r.player === 'string');
+  };
+  return withTimeout(run().catch(() => null), 8000, null);
+}

@@ -1,0 +1,250 @@
+// Redaktion: pro Tag die Geburtstagskinder für das Quiz auswählen.
+import { useEffect, useMemo, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
+import { autoPicks, candidatesFor, dayKey, hasFullPool, hint, Person, ROUND_SIZE } from './game';
+import { backendAvailable, loadSelection, saveSelection, Selection } from './backend';
+import { C, R } from './theme';
+
+const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+
+type Status = 'loading' | 'auto' | 'saved' | 'dirty' | 'saving' | 'error' | 'offline';
+
+export default function Admin({ today, onClose }: { today: Date; onClose: () => void }) {
+  const days = useMemo(() => Array.from({ length: 42 }, (_, i) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + i)), [today]);
+  const [day, setDay] = useState(days[0]);
+  const key = dayKey(day);
+  const [ids, setIds] = useState<string[]>([]);
+  const [custom, setCustom] = useState<Person[]>([]);
+  const [status, setStatus] = useState<Status>('loading');
+  const [query, setQuery] = useState('');
+  const [filter, setFilter] = useState<'alle' | 'de' | 'int' | 'hist'>('alle');
+  const [showForm, setShowForm] = useState(false);
+
+  useEffect(() => {
+    let alive = true;
+    setStatus('loading');
+    loadSelection(key).then((r) => {
+      if (!alive) return;
+      if (r.selection) { setIds(r.selection.ids); setCustom(r.selection.custom); setStatus('saved'); }
+      else { setIds(autoPicks(key).map((p) => p.id)); setCustom([]); setStatus(r.status === 'offline' ? 'offline' : 'auto'); }
+    });
+    return () => { alive = false; };
+  }, [key]);
+
+  const all = useMemo(() => [...candidatesFor(key), ...custom], [key, custom]);
+  const byId = (id: string) => all.find((p) => p.id === id);
+  const selected = ids.map(byId).filter((p): p is Person => !!p);
+  const year = (p: Person) => parseInt(p.birth, 10);
+  const age = (p: Person) => day.getFullYear() - year(p);
+
+  const visible = all.filter((p) => {
+    if (query && !`${p.name} ${p.desc}`.toLowerCase().includes(query.toLowerCase())) return false;
+    if (filter === 'de') return p.german;
+    if (filter === 'int') return !p.german && year(p) >= 1900;
+    if (filter === 'hist') return year(p) < 1900;
+    return true;
+  });
+
+  const toggle = (id: string) => {
+    setIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : cur.length >= ROUND_SIZE ? cur : [...cur, id]));
+    setStatus('dirty');
+  };
+  const move = (i: number, d: number) => {
+    setIds((cur) => { const n = cur.slice(); const j = i + d; if (j < 0 || j >= n.length) return cur; [n[i], n[j]] = [n[j], n[i]]; return n; });
+    setStatus('dirty');
+  };
+
+  const save = async () => {
+    setStatus('saving');
+    const usedCustom = custom.filter((p) => ids.includes(p.id));
+    const ok = await saveSelection(key, { ids, custom: usedCustom } as Selection);
+    setStatus(ok ? 'saved' : 'error');
+  };
+  const resetAuto = async () => {
+    setStatus('saving');
+    const ok = await saveSelection(key, null);
+    setIds(autoPicks(key).map((p) => p.id)); setCustom([]);
+    setStatus(ok ? 'auto' : 'error');
+  };
+
+  const statusText: Record<Status, string> = {
+    loading: 'Lade …', auto: 'Automatische Auswahl, noch nicht von dir festgelegt', saved: 'Gespeichert, gilt für alle Spieler',
+    dirty: 'Ungespeicherte Änderungen', saving: 'Speichere …', error: 'Speichern hat nicht geklappt, bitte nochmal',
+    offline: 'Keine Verbindung zur Datenbank. Bitte später nochmal versuchen.',
+  };
+
+  return (
+    <View>
+      <View style={s.top}>
+        <Text style={s.h1}>Redaktion</Text>
+        <Pressable onPress={onClose} style={s.ghostBtn}><Text style={s.ghostTxt}>Zum Spiel</Text></Pressable>
+      </View>
+
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.days}>
+        {days.map((d) => {
+          const on = dayKey(d) === key;
+          return (
+            <Pressable key={d.toISOString()} onPress={() => setDay(d)} style={[s.day, on && s.dayOn]}>
+              <Text style={[s.dayWd, on && s.dayTxtOn]}>{WD[d.getDay()]}</Text>
+              <Text style={[s.dayNum, on && s.dayTxtOn]}>{d.getDate()}.{d.getMonth() + 1}.</Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+
+      <View style={s.card}>
+        <Text style={s.kicker}>{WD[day.getDay()]}, {day.getDate()}. {MONTHS[day.getMonth()]}</Text>
+        <View style={s.rowBetween}>
+          <Text style={s.h2}>Im Quiz: {selected.length} von {ROUND_SIZE}</Text>
+        </View>
+        <Text style={[s.status, status === 'saved' && { color: C.mint }, (status === 'dirty' || status === 'error') && { color: C.flame }]}>
+          {statusText[status]}
+        </Text>
+        {selected.length === 0 && <Text style={s.small}>Noch niemand ausgewählt. Hake unten Geburtstagskinder an.</Text>}
+        {selected.map((p, i) => (
+          <View key={p.id} style={[s.selRow, i > 0 && s.line]}>
+            <Text style={s.selNum}>{i + 1}</Text>
+            <View style={{ flex: 1 }}>
+              <Text style={s.name}>{p.name}</Text>
+              <Text style={s.meta}>{p.death ? `wäre ${age(p)}, †` : `wird ${age(p)}`}{p.german ? ' · DE' : ''}</Text>
+            </View>
+            <Pressable onPress={() => move(i, -1)} style={s.iconBtn} accessibilityLabel="Nach oben"><Text style={s.icon}>↑</Text></Pressable>
+            <Pressable onPress={() => move(i, 1)} style={s.iconBtn} accessibilityLabel="Nach unten"><Text style={s.icon}>↓</Text></Pressable>
+            <Pressable onPress={() => toggle(p.id)} style={s.iconBtn} accessibilityLabel="Entfernen"><Text style={[s.icon, { color: C.flame }]}>✕</Text></Pressable>
+          </View>
+        ))}
+        <Pressable onPress={save} disabled={status === 'saving' || !backendAvailable()}
+          style={[s.btn, (status === 'saving' || !backendAvailable()) && { backgroundColor: C.grey }]}>
+          <Text style={s.btnTxt}>Auswahl speichern</Text>
+        </Pressable>
+        {status === 'saved' && (
+          <Pressable onPress={resetAuto} style={s.linkBtn}><Text style={s.link}>Zurück zur automatischen Auswahl</Text></Pressable>
+        )}
+        <Text style={s.small}>Die Reihenfolge im Spiel wird jeden Tag gemischt. Spieler, die heute schon gespielt haben, behalten ihre Runde.</Text>
+      </View>
+
+      <View style={s.card}>
+        <View style={s.rowBetween}>
+          <Text style={s.h2}>Geburtstagskinder ({all.length})</Text>
+          <Pressable onPress={() => setShowForm((v) => !v)} style={s.ghostBtn}><Text style={s.ghostTxt}>{showForm ? 'Schließen' : '+ Person'}</Text></Pressable>
+        </View>
+        {showForm && (
+          <AddForm dayKey={key} onAdd={(p) => { setCustom((c) => [...c, p]); setIds((cur) => (cur.length >= ROUND_SIZE ? cur : [...cur, p.id])); setStatus('dirty'); setShowForm(false); }} />
+        )}
+        {!hasFullPool(key) && (
+          <Text style={s.note}>Für diesen Tag sind bisher nur die 10 Vorschläge geladen. Fehlende Personen kannst du mit „+ Person“ selbst eintragen.</Text>
+        )}
+        <TextInput value={query} onChangeText={setQuery} placeholder="Name oder Beruf suchen" placeholderTextColor={C.soft} style={s.input} />
+        <View style={s.filters}>
+          {([['alle', 'Alle'], ['de', 'Deutsch'], ['int', 'International'], ['hist', 'Vor 1900']] as const).map(([k, l]) => (
+            <Pressable key={k} onPress={() => setFilter(k)} style={[s.chip, filter === k && s.chipOn]}>
+              <Text style={[s.chipTxt, filter === k && { color: '#fff' }]}>{l}</Text>
+            </Pressable>
+          ))}
+        </View>
+        {visible.map((p, i) => {
+          const on = ids.includes(p.id);
+          const full = !on && ids.length >= ROUND_SIZE;
+          return (
+            <Pressable key={p.id} onPress={() => toggle(p.id)} disabled={full} style={[s.cand, i > 0 && s.line, full && { opacity: 0.45 }]}>
+              <View style={[s.check, on && s.checkOn]}>{on && <Text style={s.checkMark}>✓</Text>}</View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.name}>{p.name}</Text>
+                <Text style={s.meta} numberOfLines={1}>{hint(p.desc) || '–'}</Text>
+              </View>
+              <View style={{ alignItems: 'flex-end' }}>
+                <Text style={s.ageTxt}>{p.death ? `${age(p)} †` : age(p)}</Text>
+                <Text style={s.meta}>{year(p)}{p.german ? ' · DE' : ''}</Text>
+              </View>
+            </Pressable>
+          );
+        })}
+        {visible.length === 0 && <Text style={s.small}>Keine Treffer.</Text>}
+      </View>
+    </View>
+  );
+}
+
+function AddForm({ dayKey: key, onAdd }: { dayKey: string; onAdd: (p: Person) => void }) {
+  const [name, setName] = useState('');
+  const [desc, setDesc] = useState('');
+  const [year, setYear] = useState('');
+  const [death, setDeath] = useState('');
+  const [german, setGerman] = useState(true);
+  const [err, setErr] = useState('');
+  const [mm0, dd0] = key.split('-').map(Number);
+
+  const submit = () => {
+    const y = parseInt(year, 10);
+    if (!name.trim()) return setErr('Bitte einen Namen eintragen.');
+    if (!(y > 0 && y <= new Date().getFullYear())) return setErr('Bitte ein gültiges Geburtsjahr eintragen.');
+    let deathIso = '';
+    if (death.trim()) {
+      const md = death.trim().match(/^(\d{1,2})\.(\d{1,2})\.(\d{4})$/);
+      if (!md) return setErr('Todesdatum bitte als TT.MM.JJJJ eintragen.');
+      deathIso = `${md[3]}-${md[2].padStart(2, '0')}-${md[1].padStart(2, '0')}`;
+    }
+    onAdd({ id: `eigen-${Date.now()}`, name: name.trim(), desc: desc.trim(), birth: `${String(y).padStart(4, '0')}-${key}`, death: deathIso, german });
+  };
+
+  return (
+    <View style={s.form}>
+      <Text style={s.small}>Geburtstag ist automatisch der {dd0}.{mm0}.</Text>
+      <TextInput value={name} onChangeText={setName} placeholder="Name, z. B. Klara Bühl" placeholderTextColor={C.soft} style={s.input} />
+      <TextInput value={desc} onChangeText={setDesc} placeholder="Kurzbeschreibung, z. B. deutsche Fußballspielerin" placeholderTextColor={C.soft} style={s.input} />
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <TextInput value={year} onChangeText={setYear} placeholder="Geburtsjahr" keyboardType="number-pad" placeholderTextColor={C.soft} style={[s.input, { flex: 1 }]} />
+        <TextInput value={death} onChangeText={setDeath} placeholder="Todestag (leer = lebt)" placeholderTextColor={C.soft} style={[s.input, { flex: 1.4 }]} />
+      </View>
+      <View style={s.filters}>
+        <Pressable onPress={() => setGerman(true)} style={[s.chip, german && s.chipOn]}><Text style={[s.chipTxt, german && { color: '#fff' }]}>Deutsch</Text></Pressable>
+        <Pressable onPress={() => setGerman(false)} style={[s.chip, !german && s.chipOn]}><Text style={[s.chipTxt, !german && { color: '#fff' }]}>International</Text></Pressable>
+      </View>
+      {!!err && <Text style={[s.small, { color: C.flame }]}>{err}</Text>}
+      <Pressable onPress={submit} style={s.btn}><Text style={s.btnTxt}>Hinzufügen und auswählen</Text></Pressable>
+    </View>
+  );
+}
+
+const s = StyleSheet.create({
+  top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
+  h1: { fontSize: 32, fontWeight: '600', color: C.ink },
+  h2: { fontSize: 19, fontWeight: '600', color: C.ink },
+  kicker: { color: C.berry, fontSize: 14, fontWeight: '700', marginBottom: 4 },
+  status: { fontSize: 13, color: C.soft, marginTop: 4, marginBottom: 8 },
+  small: { fontSize: 13, color: C.soft, lineHeight: 18, marginTop: 8 },
+  note: { fontSize: 13, color: C.berry, backgroundColor: C.bg, padding: 10, borderRadius: 10, marginTop: 10, lineHeight: 18 },
+  card: { backgroundColor: C.card, borderRadius: R.card, padding: 18, marginBottom: 14, borderWidth: 0 },
+  rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  days: { gap: 8, paddingBottom: 12 },
+  day: { width: 58, paddingVertical: 8, borderRadius: R.key, backgroundColor: C.card, borderWidth: 1, borderColor: C.line, alignItems: 'center' },
+  dayOn: { backgroundColor: C.ink, borderColor: C.ink },
+  dayWd: { fontSize: 12, color: C.soft, fontWeight: '700' },
+  dayNum: { fontSize: 15, color: C.ink, fontWeight: '600' },
+  dayTxtOn: { color: '#fff' },
+  selRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, gap: 4 },
+  selNum: { width: 24, fontWeight: '600', color: C.flame, fontSize: 16 },
+  line: { borderTopWidth: 1, borderTopColor: C.line },
+  name: { fontSize: 16, fontWeight: '600', color: C.ink },
+  meta: { fontSize: 13, color: C.soft, marginTop: 1 },
+  iconBtn: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center', backgroundColor: C.bg },
+  icon: { fontSize: 16, fontWeight: '600', color: C.ink },
+  btn: { backgroundColor: C.ink, borderRadius: R.ctl, paddingVertical: 15, alignItems: 'center', marginTop: 14 },
+  btnTxt: { color: C.bg, fontSize: 17, fontWeight: '600' },
+  linkBtn: { alignItems: 'center', paddingVertical: 10 },
+  link: { color: C.berry, fontSize: 14, textDecorationLine: 'underline' },
+  ghostBtn: { borderWidth: 2, borderColor: C.line, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 8 },
+  ghostTxt: { color: C.berry, fontWeight: '600', fontSize: 14 },
+  input: { borderWidth: 1, borderColor: C.line, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 16, color: C.ink, marginTop: 10, backgroundColor: '#fff' },
+  filters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10, marginBottom: 4 },
+  chip: { borderRadius: 999, borderWidth: 1, borderColor: C.line, paddingHorizontal: 12, paddingVertical: 7 },
+  chipOn: { backgroundColor: C.ink, borderColor: C.ink },
+  chipTxt: { fontSize: 14, fontWeight: '700', color: C.ink },
+  cand: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10, gap: 10 },
+  check: { width: 26, height: 26, borderRadius: 8, borderWidth: 2, borderColor: C.grey, alignItems: 'center', justifyContent: 'center' },
+  checkOn: { backgroundColor: C.ink, borderColor: C.ink },
+  checkMark: { color: '#fff', fontWeight: '600', fontSize: 15 },
+  ageTxt: { fontSize: 16, fontWeight: '600', color: C.ink },
+  form: { backgroundColor: C.bg, borderRadius: 14, padding: 12, marginTop: 10 },
+});

@@ -1,0 +1,31 @@
+{
+  "expo": {
+    "name": "NOSTA",
+    "slug": "nosta",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "light",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "app.nosta.game"
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false,
+      "package": "app.nosta.game"
+    },
+    "web": {
+      "favicon": "./assets/favicon.png",
+      "name": "NOSTA",
+      "lang": "de",
+      "themeColor": "#ECE6DB",
+      "backgroundColor": "#ECE6DB"
+    }
+  }
+}

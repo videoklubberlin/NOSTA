@@ -1,0 +1,471 @@
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  AppState, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View,
+} from 'react-native';
+import { StatusBar } from 'expo-status-bar';
+import {
+  ageAtDeath, ageToday, berlinToday, dayKey, fmtDate, Guess, hint, isoDay, Person, QUESTION_SECONDS, roundFor, score,
+} from './src/game';
+import { DayResult, loadDay, saveDay } from './src/storage';
+import { canEdit, loadSelection, saveResult } from './src/backend';
+import { Eternal, TipsBox, useAllResults } from './src/Social';
+import { checkPassword, loadPlayer, Player, PLAYERS, savePlayer } from './src/players';
+import Admin from './src/Admin';
+import Candles from './src/Candles';
+import Backdrop from './src/Backdrop';
+import { C, R } from './src/theme';
+
+
+const WEEKDAYS = ['Sonntag', 'Montag', 'Dienstag', 'Mittwoch', 'Donnerstag', 'Freitag', 'Samstag'];
+const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'August', 'September', 'Oktober', 'November', 'Dezember'];
+
+type Screen = 'loading' | 'login' | 'home' | 'question' | 'reveal' | 'summary' | 'admin';
+
+const wantsAdmin = () => typeof window !== 'undefined' && window.location?.hash === '#admin';
+
+export default function App() {
+  const [today] = useState(() => berlinToday());
+  const day = isoDay(today);
+  const [people, setPeople] = useState<Person[]>([]);
+  const [screen, setScreen] = useState<Screen>('loading');
+  const [result, setResult] = useState<DayResult>({ day, guesses: [], points: [], finished: false });
+  const [editor, setEditor] = useState(false);
+  const [player, setPlayer] = useState<Player | null>(null);
+  const idx = result.guesses.length - 1;
+
+  const loadRound = useCallback(async (goAdmin: boolean, who: Player | null) => {
+    if (!who) { setScreen('login'); return; }
+    const [r, sel] = await Promise.all([loadDay(day, who), loadSelection(dayKey(today))]);
+    if (r && r.guesses.length > 0) {
+      // Wer schon angefangen hat, behält seine Runde. Neuladen während einer Frage zählt 0 Punkte.
+      setPeople(r.people?.length ? r.people : roundFor(today, sel.selection));
+      setResult(r);
+      setScreen(goAdmin ? 'admin' : r.finished ? 'summary' : 'home');
+    } else {
+      setPeople(roundFor(today, sel.selection));
+      setResult({ day, guesses: [], points: [], finished: false });
+      setScreen(goAdmin ? 'admin' : 'home');
+    }
+  }, [day, today]);
+
+  useEffect(() => {
+    loadPlayer().then((who) => { setPlayer(who); loadRound(wantsAdmin(), who); });
+    canEdit().then(setEditor);
+  }, [loadRound]);
+
+  const persist = useCallback((r: DayResult) => {
+    setResult(r);
+    if (!player) return;
+    saveDay(r, player);
+    saveResult({
+      day: r.day, player, points: r.points, total: r.points.reduce((a, b) => a + b, 0), finished: r.finished,
+      guesses: r.guesses, people: (r.people ?? []).map((x) => ({ id: x.id, name: x.name, birth: x.birth, death: x.death })),
+    });
+  }, [player]);
+
+  const login = (who: Player, pw: string) => { savePlayer(who, pw); setPlayer(who); setScreen('loading'); loadRound(false, who); };
+  const logout = () => { savePlayer(null); setPlayer(null); setScreen('login'); };
+
+  const startQuestion = useCallback(() => {
+    // Platzhalter speichern: Abbruch oder Neuladen zählt als „App verlassen“ → 0 Punkte.
+    const placeholder: Guess = { age: null, alive: null, leftApp: true };
+    const guesses = [...result.guesses, placeholder];
+    persist({ ...result, people, guesses, points: [...result.points, 0], finished: guesses.length >= people.length });
+    setScreen('question');
+  }, [result, people.length, persist]);
+
+  const answer = useCallback((g: Guess) => {
+    const i = result.guesses.length - 1;
+    const guesses = result.guesses.slice(); guesses[i] = g;
+    const points = result.points.slice(); points[i] = score(people[i], g, today);
+    persist({ ...result, guesses, points, finished: i === people.length - 1 });
+    setScreen('reveal');
+  }, [result, people, today, persist]);
+
+  const next = () => {
+    if (result.guesses.length >= people.length) setScreen('summary');
+    else startQuestion();
+  };
+
+  return (
+    <View style={s.root}>
+      <StatusBar style="dark" />
+      <Backdrop />
+      <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
+        <View style={s.wrap}>
+          {screen === 'loading' && <Text style={s.soft}>Lade …</Text>}
+          {screen === 'login' && <Login onLogin={login} />}
+          {screen === 'home' && player && (
+            <Home today={today} count={people.length} answered={result.guesses.length} onStart={startQuestion}
+              player={player} onLogout={logout}
+              onAdmin={editor && player === 'Robin' ? () => setScreen('admin') : undefined} />
+          )}
+          {screen === 'admin' && (
+            <Admin today={today} onClose={() => { setScreen('loading'); loadRound(false, player); }} />
+          )}
+          {screen === 'question' && people[idx] && (
+            <Question key={idx} person={people[idx]} n={idx + 1} total={people.length} onAnswer={answer} />
+          )}
+          {screen === 'reveal' && people[idx] && (
+            <Reveal person={people[idx]} guess={result.guesses[idx]} points={result.points[idx]} today={today}
+              last={idx === people.length - 1} onNext={next} />
+          )}
+          {screen === 'summary' && (
+            <Summary people={people} result={result} today={today} player={player}
+              onReset={() => { if (player) saveDay({ day, guesses: [], points: [], finished: false }, player).then(() => { setScreen('loading'); loadRound(false, player); }); }} />
+          )}
+        </View>
+      </ScrollView>
+    </View>
+  );
+}
+
+function HomeBoards({ today, player }: { today: Date; player: Player }) {
+  const all = useAllResults();
+  const todayIso = isoDay(today);
+  const y = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1, 12);
+  const yIso = isoDay(y);
+  const hasYesterday = Array.isArray(all) && all.some((r) => r.day === yIso);
+  return (
+    <View>
+      <TipsBox day={todayIso} title="Die Tipps von heute" todayIso={todayIso} all={all} player={player} />
+      {hasYesterday && <TipsBox day={yIso} title="Die Tipps von gestern" todayIso={todayIso} all={all} player={player} />}
+      <Eternal all={all} todayIso={todayIso} player={player} />
+    </View>
+  );
+}
+
+function Logo({ claim = true }: { claim?: boolean }) {
+  return (
+    <View style={s.logoWrap}>
+      <Text style={s.presents}>MELLON 2000 presents</Text>
+      <View style={s.logo}>
+        <Text style={s.logoText}>NOSTA</Text>
+        <View style={s.candles}><Candles size={96} /></View>
+      </View>
+      {claim && <Text style={s.tagline}>Everybody ages. Nobody agrees.</Text>}
+    </View>
+  );
+}
+
+function Login({ onLogin }: { onLogin: (p: Player, pw: string) => void }) {
+  const [who, setWho] = useState<Player | null>(null);
+  const [pw, setPw] = useState('');
+  const [err, setErr] = useState('');
+  const submit = () => {
+    if (!who) return setErr('Wer bist du?');
+    if (!checkPassword(who, pw)) return setErr('Falsches Passwort. Tipp: dein Alter, ausgeschrieben.');
+    onLogin(who, pw);
+  };
+  return (
+    <View>
+      <Logo />
+      <View style={s.card}>
+        <Text style={s.h1}>Wer spielt?</Text>
+        <View style={s.status}>
+          {PLAYERS.map((p) => <Toggle key={p} label={p} active={who === p} color={C.ink} onPress={() => { setWho(p); setErr(''); }} />)}
+        </View>
+        <Text style={s.ageLabelLeft}>Passwort</Text>
+        <TextInput value={pw} onChangeText={(t) => { setPw(t); setErr(''); }} secureTextEntry autoCapitalize="none" autoCorrect={false}
+          placeholder="dein Alter in Worten" placeholderTextColor={C.soft} style={s.input} onSubmitEditing={submit} />
+        {!!err && <Text style={[s.small, { color: C.flame }]}>{err}</Text>}
+        <Btn label="Anmelden" onPress={submit} disabled={!who || !pw} />
+      </View>
+    </View>
+  );
+}
+
+function Home({ today, count, answered, onStart, onAdmin, player, onLogout }: {
+  today: Date; count: number; answered: number; onStart: () => void; onAdmin?: () => void; player: Player; onLogout: () => void;
+}) {
+  const dateText = `${WEEKDAYS[today.getDay()]}, ${today.getDate()}. ${MONTHS[today.getMonth()]}`;
+  return (
+    <View>
+      <View style={s.userBar}>
+        <Text style={s.userTxt}>Hallo {player}</Text>
+        <Pressable onPress={onLogout}><Text style={s.userLink}>Abmelden</Text></Pressable>
+      </View>
+      <Logo />
+      <View style={s.card}>
+        <Text style={s.kicker}>{dateText} · Edition Deutschland</Text>
+        <Text style={s.h1}>{count} Menschen haben heute Geburtstag.</Text>
+        <Text style={s.body}>Wie alt werden sie heute, und leben sie noch? Du hast 15 Sekunden pro Person und nur einen Versuch.</Text>
+        <View style={s.rules}>
+          {[
+            ['4', 'Alter exakt'], ['2', '1 Jahr daneben'], ['1', '2 bis 3 Jahre daneben'], ['0', 'sonst, oder falscher Lebensstatus'],
+          ].map(([p, t]) => (
+            <View key={p} style={s.ruleRow}>
+              <View style={s.ruleDot}><Text style={s.rulePts}>{p}</Text></View>
+              <Text style={s.ruleTxt}>{t}</Text>
+            </View>
+          ))}
+        </View>
+        <Text style={s.small}>Bei Verstorbenen zählt das Alter, das sie heute hätten. Wer die App während einer Frage verlässt, bekommt für diese Frage 0 Punkte.</Text>
+        <Btn label={answered > 0 ? `Weiter mit Person ${answered + 1}` : 'Runde starten'} onPress={onStart} disabled={count === 0} />
+        {count === 0 && <Text style={s.small}>Für heute sind noch keine Daten vorhanden.</Text>}
+      </View>
+      <HomeBoards today={today} player={player} />
+      {onAdmin && (
+        <Pressable onPress={onAdmin} style={s.whoDis}>
+          <Text style={s.whoDisTxt}>Redaktion: Geburtstagskinder auswählen</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+function Question({ person, n, total, onAnswer }: { person: Person; n: number; total: number; onAnswer: (g: Guess) => void }) {
+  const [digits, setDigits] = useState('');
+  const [alive, setAlive] = useState<boolean | null>(null);
+  const [left, setLeft] = useState(QUESTION_SECONDS);
+  const started = useRef(Date.now());
+  const done = useRef(false);
+  const state = useRef({ digits, alive });
+  state.current = { digits, alive };
+
+  const submit = useCallback((extra: Partial<Guess> = {}) => {
+    if (done.current) return;
+    done.current = true;
+    const { digits: d, alive: a } = state.current;
+    onAnswer({ age: d ? Number(d) : null, alive: a, ...extra });
+  }, [onAnswer]);
+
+  useEffect(() => {
+    const t = setInterval(() => {
+      const rest = QUESTION_SECONDS - (Date.now() - started.current) / 1000;
+      setLeft(Math.max(0, rest));
+      if (rest <= 0) submit({ timedOut: true });
+    }, 100);
+    const sub = AppState.addEventListener('change', (st) => {
+      if (st === 'background') submit({ leftApp: true });
+    });
+    return () => { clearInterval(t); sub.remove(); };
+  }, [submit]);
+
+  const press = (k: string) => {
+    if (k === '⌫') setDigits((d) => d.slice(0, -1));
+    else setDigits((d) => (d.length >= 3 ? d : (d + k).replace(/^0+(?=\d)/, '')));
+  };
+  const ready = digits !== '' && alive !== null;
+  const pct = left / QUESTION_SECONDS;
+  const h = hint(person.desc);
+
+  return (
+    <View>
+      <View style={s.qHead}>
+        <Text style={s.kicker}>Person {n} von {total}</Text>
+        <Text style={[s.timerNum, left < 5 && { color: C.flame }]}>{Math.ceil(left)}</Text>
+      </View>
+      <View style={s.timerTrack}>
+        <View style={[s.timerFill, { width: `${pct * 100}%`, backgroundColor: left < 5 ? C.flame : C.ink }]} />
+      </View>
+      <View style={s.card}>
+        <Text style={s.name}>{person.name}</Text>
+        {!!h && <Text style={s.desc}>{h}</Text>}
+        <Text style={s.ageLabel}>wird heute</Text>
+        <Text style={[s.ageBig, !digits && { color: C.grey }]}>{digits || '?'}</Text>
+        <View style={s.status}>
+          <Toggle label="Lebt" active={alive === true} color={C.mint} onPress={() => setAlive(true)} />
+          <Toggle label="Verstorben" active={alive === false} color={C.ink} onPress={() => setAlive(false)} />
+        </View>
+        <View style={s.pad}>
+          {['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'].map((k, i) =>
+            k ? (
+              <Pressable key={i} onPress={() => press(k)} style={({ pressed }) => [s.key, pressed && s.keyDown]}
+                accessibilityLabel={k === '⌫' ? 'Löschen' : k}>
+                <Text style={s.keyTxt}>{k}</Text>
+              </Pressable>
+            ) : <View key={i} style={[s.key, { backgroundColor: 'transparent' }]} />,
+          )}
+        </View>
+        <Btn label="Tipp abgeben" onPress={() => submit()} disabled={!ready} />
+        <Pressable onPress={() => submit({ whoDis: true })} style={s.whoDis}>
+          <Text style={s.whoDisTxt}>Who dis? Keine Ahnung, wer das ist</Text>
+        </Pressable>
+      </View>
+    </View>
+  );
+}
+
+function guessText(g?: Guess) {
+  if (!g || g.leftApp) return '–';
+  if (g.whoDis) return 'Who dis?';
+  return `${g.age ?? '?'}, ${g.alive == null ? '?' : g.alive ? 'lebt' : 'verstorben'}`;
+}
+
+function Reveal({ person, guess, points, today, last, onNext }: {
+  person: Person; guess: Guess; points: number; today: Date; last: boolean; onNext: () => void;
+}) {
+  const age = ageToday(person, today);
+  const died = ageAtDeath(person);
+  const wrongStatus = guess.alive !== null && guess.alive !== !person.death;
+  const why = guess.leftApp ? 'App verlassen' : guess.whoDis ? '' : guess.timedOut && (guess.age == null || guess.alive == null)
+    ? 'Zeit abgelaufen' : wrongStatus ? (person.death ? 'leider verstorben' : 'lebt noch!') : '';
+  const color = points === 4 ? C.flame : points === 2 ? C.mint : points === 1 ? C.gold : C.grey;
+  return (
+    <View>
+      <View style={[s.pointsBadge, { backgroundColor: color }]}>
+        <Text style={s.pointsNum}>+{points}</Text>
+        <Text style={s.pointsLbl}>{points === 4 ? 'Volltreffer!' : points === 1 ? 'Punkt' : 'Punkte'}</Text>
+      </View>
+      <View style={s.card}>
+        <Text style={s.name}>{person.name}</Text>
+        {!!person.desc && <Text style={s.desc}>{person.desc}</Text>}
+        <Text style={s.fact}>{person.death ? `wäre heute ${age}` : `wird heute ${age}`}</Text>
+        <Text style={s.body}>
+          Geboren am {fmtDate(person.birth)}
+          {person.death ? `, gestorben am ${fmtDate(person.death)} mit ${died} Jahren.` : '. Lebt.'}
+        </Text>
+        <View style={s.yourGuess}>
+          <Text style={s.soft}>Dein Tipp: </Text>
+          <Text style={s.bodyStrong}>{guessText(guess)}</Text>
+          {!!why && <Text style={[s.bodyStrong, { color: C.flame }]}>  · {why}</Text>}
+        </View>
+        <Pressable onPress={() => Linking.openURL(`https://www.wikidata.org/wiki/${person.id}`)}>
+          <Text style={s.link}>Quelle: Wikidata {person.id}</Text>
+        </Pressable>
+        <Btn label={last ? 'Zum Ergebnis' : 'Nächste Person'} onPress={onNext} />
+      </View>
+    </View>
+  );
+}
+
+function Summary({ people, result, today, onReset, player }: { people: Person[]; result: DayResult; today: Date; onReset: () => void; player: Player | null }) {
+  const total = result.points.reduce((a, b) => a + b, 0);
+  const all = useAllResults();
+  const todayIso = isoDay(today);
+  const max = people.length * 4;
+  const [copied, setCopied] = useState(false);
+  const squares = result.points.map((p) => (p === 4 ? '🟥' : p === 2 ? '🟦' : p === 1 ? '🟨' : '⬜')).join('');
+  const shareText = `NOSTA ${today.getDate()}.${today.getMonth() + 1}. · ${total}/${max}\n${squares}\nEverybody ages. Nobody agrees.`;
+  const share = async () => {
+    try {
+      if (Platform.OS === 'web') {
+        await navigator.clipboard.writeText(shareText);
+        setCopied(true);
+      } else await Share.share({ message: shareText });
+    } catch {}
+  };
+  const verdict = total >= 30 ? 'Altersorakel.' : total >= 20 ? 'Solide geschätzt.' : total >= 10 ? 'Halbwissen mit Ansage.' : 'Die Hall of Shame wartet.';
+  return (
+    <View>
+      <Logo />
+      <View style={s.card}>
+        <Text style={s.kicker}>Dein Ergebnis heute</Text>
+        <Text style={s.totalNum}>{total}<Text style={s.totalMax}> / {max}</Text></Text>
+        <Text style={s.h2}>{verdict}</Text>
+        <Text style={s.squares}>{squares}</Text>
+        <Btn label={copied ? 'Kopiert!' : 'Ergebnis teilen'} onPress={share} />
+      </View>
+      <TipsBox day={result.day} title="Die Tipps von heute" todayIso={todayIso} all={all} player={player} />
+      <Eternal all={all} todayIso={todayIso} player={player} />
+      <View style={s.card}>
+        {people.map((p, i) => {
+          const pts = result.points[i] ?? 0;
+          return (
+            <View key={p.id} style={[s.row, i > 0 && s.rowLine]}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.rowName}>{p.name}</Text>
+                <Text style={s.rowSub}>
+                  {p.death ? `wäre ${ageToday(p, today)}, verstorben` : `wird ${ageToday(p, today)}, lebt`}
+                  {'  ·  '}Tipp: {guessText(result.guesses[i])}
+                </Text>
+              </View>
+              <Text style={[s.rowPts, { color: pts === 4 ? C.flame : pts === 2 ? C.mint : pts === 1 ? C.gold : C.grey }]}>{pts}</Text>
+            </View>
+          );
+        })}
+      </View>
+      <Text style={[s.small, { textAlign: 'center' }]}>Morgen gibt es zehn neue Geburtstagskinder.</Text>
+      {/* Nur im Prototyp: erlaubt erneutes Testen. In der echten App gibt es einen Versuch pro Tag. */}
+      {player === 'Robin' && (
+        <Pressable onPress={onReset} style={s.whoDis}>
+          <Text style={s.resetTxt}>Testmodus: Runde zurücksetzen (überschreibt dein heutiges Ergebnis)</Text>
+        </Pressable>
+      )}
+    </View>
+  );
+}
+
+function Btn({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+  return (
+    <Pressable onPress={onPress} disabled={disabled}
+      style={({ pressed }) => [s.btn, disabled && s.btnOff, pressed && !disabled && { transform: [{ scale: 0.98 }] }]}>
+      <Text style={s.btnTxt}>{label}</Text>
+    </Pressable>
+  );
+}
+
+function Toggle({ label, active, color, onPress }: { label: string; active: boolean; color: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={[s.toggle, active && { backgroundColor: color, borderColor: color }]}>
+      <Text style={[s.toggleTxt, active && { color: '#fff' }]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const s = StyleSheet.create({
+  root: { flex: 1, backgroundColor: C.bg, overflow: 'hidden' },
+  scroll: { flexGrow: 1, paddingHorizontal: 18, paddingTop: 40, paddingBottom: 40 },
+  wrap: { width: '100%', maxWidth: 480, alignSelf: 'center' },
+  logoWrap: { alignItems: 'center', marginTop: 4, marginBottom: 18 },
+  presents: { fontSize: 13, fontWeight: '500', color: C.ink, letterSpacing: 2, marginBottom: 4 },
+  logo: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center' },
+  logoText: { fontSize: 72, fontWeight: '700', color: C.ink, letterSpacing: 1, lineHeight: 76, marginBottom: 0 },
+  candles: { marginLeft: 6 },
+  tagline: { textAlign: 'center', color: C.ink, fontSize: 17, fontWeight: '400', marginTop: 6 },
+  card: { backgroundColor: C.card, borderRadius: R.card, padding: 20, marginBottom: 14, borderWidth: 0 },
+  kicker: { color: C.soft, fontSize: 14, fontWeight: '500', marginBottom: 8 },
+  h1: { fontSize: 30, fontWeight: '600', color: C.ink, lineHeight: 34, marginBottom: 10 },
+  h2: { fontSize: 20, fontWeight: '600', color: C.ink, marginBottom: 8 },
+  body: { fontSize: 16, color: C.ink, lineHeight: 23 },
+  bodyStrong: { fontSize: 16, color: C.ink, fontWeight: '700' },
+  soft: { fontSize: 16, color: C.soft },
+  small: { fontSize: 13, color: C.soft, lineHeight: 18, marginTop: 8 },
+  rules: { marginVertical: 14, gap: 6 },
+  ruleRow: { flexDirection: 'row', alignItems: 'center' },
+  ruleDot: { width: 30, height: 30, borderRadius: 15, borderWidth: 1.5, borderColor: C.ink, alignItems: 'center', justifyContent: 'center', marginRight: 12 },
+  rulePts: { fontWeight: '700', color: C.ink, fontSize: 15 },
+  ruleTxt: { fontSize: 15, color: C.ink, flex: 1 },
+  btn: { backgroundColor: C.ink, borderRadius: R.ctl, paddingVertical: 17, alignItems: 'center', marginTop: 18 },
+  btnOff: { backgroundColor: C.grey },
+  btnTxt: { color: C.bg, fontSize: 17, fontWeight: '600', letterSpacing: 0.3 },
+  qHead: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', marginBottom: 6 },
+  timerNum: { fontSize: 30, fontWeight: '500', color: C.ink, fontVariant: ['tabular-nums'] },
+  timerTrack: { height: 3, backgroundColor: C.line, overflow: 'hidden', marginBottom: 16 },
+  timerFill: { height: 3 },
+  name: { fontSize: 32, fontWeight: '600', color: C.ink, lineHeight: 36 },
+  desc: { fontSize: 16, color: C.soft, marginTop: 6, lineHeight: 22 },
+  ageLabel: { textAlign: 'center', color: C.soft, marginTop: 18, fontSize: 15 },
+  ageBig: { textAlign: 'center', fontSize: 88, fontWeight: '300', color: C.ink, lineHeight: 96, fontVariant: ['tabular-nums'] },
+  status: { flexDirection: 'row', gap: 10, marginTop: 6, marginBottom: 14 },
+  toggle: { flex: 1, borderWidth: 1.5, borderColor: C.ink, borderRadius: R.ctl, paddingVertical: 12, alignItems: 'center' },
+  toggleTxt: { fontSize: 16, fontWeight: '600', color: C.ink },
+  pad: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 },
+  key: { width: '31.5%', height: 56, borderRadius: R.key, borderWidth: 1, borderColor: C.line, alignItems: 'center', justifyContent: 'center' },
+  keyDown: { backgroundColor: C.ink },
+  keyTxt: { fontSize: 26, fontWeight: '400', color: C.ink },
+  whoDis: { alignItems: 'center', paddingVertical: 12, marginTop: 4 },
+  userBar: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 },
+  userTxt: { fontSize: 15, fontWeight: '600', color: C.ink },
+  userLink: { fontSize: 14, color: C.soft, textDecorationLine: 'underline' },
+  ageLabelLeft: { color: C.soft, fontSize: 14, marginTop: 4 },
+  input: { borderBottomWidth: 1.5, borderColor: C.ink, paddingHorizontal: 2, paddingVertical: 12, fontSize: 20, color: C.ink, marginTop: 6 },
+  rank: { width: 28, fontSize: 18, fontWeight: '600', color: C.flame },
+  resetTxt: { color: C.soft, fontSize: 13, textDecorationLine: 'underline' },
+  whoDisTxt: { color: C.ink, fontSize: 15, fontWeight: '500', textDecorationLine: 'underline' },
+  pointsBadge: { alignSelf: 'center', alignItems: 'center', borderRadius: 999, width: 130, height: 130, justifyContent: 'center', marginBottom: 14 },
+  pointsNum: { fontSize: 56, fontWeight: '500', color: '#fff', lineHeight: 60 },
+  pointsLbl: { color: '#fff', fontWeight: '500', fontSize: 14 },
+  fact: { fontSize: 44, fontWeight: '600', color: C.flame, marginTop: 14 },
+  yourGuess: { flexDirection: 'row', flexWrap: 'wrap', marginTop: 14, paddingTop: 12, borderTopWidth: 1, borderTopColor: C.line },
+  link: { color: C.berry, fontSize: 13, marginTop: 12, textDecorationLine: 'underline' },
+  totalNum: { fontSize: 88, fontWeight: '300', color: C.ink, lineHeight: 96 },
+  totalMax: { fontSize: 28, color: C.soft, fontWeight: '700' },
+  squares: { fontSize: 20, marginTop: 4 },
+  row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
+  rowLine: { borderTopWidth: 1, borderTopColor: C.line },
+  rowName: { fontSize: 16, fontWeight: '600', color: C.ink },
+  rowSub: { fontSize: 13, color: C.soft, marginTop: 2 },
+  rowPts: { fontSize: 26, fontWeight: '500', minWidth: 40, textAlign: 'right', color: C.ink },
+});
