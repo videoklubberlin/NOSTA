@@ -7,7 +7,7 @@ import {
   ageAtDeath, ageToday, berlinToday, birthdayEstimate, dayKey, fmtDate, Guess, hint, isoDay, Person, roundFor, score,
 } from './src/game';
 import { DayResult, loadDay, saveDay } from './src/storage';
-import { canEdit, deleteMyResult, inArtifact, loadSelection, saveResult } from './src/backend';
+import { canEdit, deleteMyResult, inArtifact, loadAllResults, loadSelection, saveResult } from './src/backend';
 import { useEditor } from './src/editor';
 import Tiebreak from './src/Tiebreak';
 import { autoPicksAsync } from './src/wikidata';
@@ -65,7 +65,13 @@ export default function App() {
     const stored = g ?? (await loadGroup());
     const gg: GroupId = stored && mine.includes(stored) ? stored : mine[0] ?? 'mellon';
     setGid(gg);
-    const [r, sel] = await Promise.all([loadDay(day, who, gg), loadSelection(dayKey(today), isoDay(today), 'mellon')]);
+    const [local, sel, server] = await Promise.all([loadDay(day, who, gg), loadSelection(dayKey(today), isoDay(today), 'mellon'), loadAllResults(gg)]);
+    // Wurde die Runde in der Datenbank gelöscht (Testrunde), vergisst auch das Gerät sie
+    let r = local;
+    if (r && r.guesses.length > 0 && Array.isArray(server) && !server.some((x) => x.day === day && x.player === who)) {
+      r = null;
+      await saveDay({ day, guesses: [], points: [], finished: false }, who, gg);
+    }
     // Automatik nur, wenn niemand ausgewählt hat (spart die Abfragen bei Wikipedia)
     const auto = sel.status === 'ok' ? [] : await autoPicksAsync(dayKey(today));
     if (r && r.guesses.length > 0) {
