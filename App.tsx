@@ -417,13 +417,13 @@ function Reveal({ person, guess, today, last, onNext, player, index, round }: {
         <Text style={s.claim}>{text}</Text>
         {guess.whoDis && <Text style={s.small}>Und gibt zu: Who dis? Keine Ahnung, wer das ist.</Text>}
         {guess.timedOut && <Text style={s.small}>Die Zeit war abgelaufen.</Text>}
+        <Text style={s.small}>Ob das stimmt, siehst du, sobald alle gespielt haben.</Text>
         {!!trivia && (
           <View style={s.trivia}>
             <Text style={s.triviaKicker}>An diesem Tag</Text>
             <Text style={s.triviaTxt}>{trivia}</Text>
           </View>
         )}
-        <Text style={s.small}>Ob das stimmt, siehst du, sobald alle gespielt haben.</Text>
         <Btn label={last ? 'Zur Übersicht' : 'Nächste Person'} onPress={onNext} />
       </View>
     </View>
