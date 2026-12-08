@@ -1,4 +1,4 @@
-import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
+import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   AppState, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View,
 } from 'react-native';
@@ -51,6 +51,8 @@ export default function App() {
   const [intro, setIntro] = useState(() => shouldShowIntro(isoDay(berlinToday())));
   const idx = result.guesses.length - 1;
   const allRes = useAllResults(gid);
+  // Spitzenreiter-Modus: Anrede „Eure Geschätztheit“ und goldene Oberfläche
+  const king = !!player && leaders(group, allRes, isoDay(today)).includes(player);
   const ed = useEditor(player, gid, today, Array.isArray(allRes) ? allRes : null, editor);
   const allowed = ed.allowed;
   const canOpenAdmin = allowed === 'all' || allowed.length > 0;
@@ -128,9 +130,10 @@ export default function App() {
   };
 
   return (
+    <KingCtx.Provider value={king}>
     <View style={s.root}>
       <StatusBar style="dark" />
-      <Backdrop />
+      <Backdrop gold={king} />
       <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
         <View style={s.wrap}>
           {screen === 'loading' && <Text style={s.soft}>Lade …</Text>}
@@ -168,6 +171,7 @@ export default function App() {
       </ScrollView>
       {intro && <Intro dayIso={day} onDone={() => setIntro(false)} />}
     </View>
+    </KingCtx.Provider>
   );
 }
 
@@ -269,12 +273,15 @@ function Login({ onLogin }: { onLogin: (p: Player, pw: string, g: GroupId) => vo
 function Home({ today, group, count, answered, onStart, onAdmin, adminLabel, ties, player, onLogout }: {
   today: Date; group: Group; count: number; answered: number; onStart: () => void; onAdmin?: () => void; adminLabel?: string; ties?: ReactNode; player: Player; onLogout: () => void;
 }) {
+  const king = useContext(KingCtx);
   const total = birthdayEstimate(today);
   const dateText = `${WEEKDAYS[today.getDay()]}, ${today.getDate()}. ${MONTHS[today.getMonth()]}`;
   return (
     <View>
       <View style={s.userBar}>
-        <Text style={s.userTxt}>Hallo {player}</Text>
+        {king
+          ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Crown size={20} /><Text style={s.userTxt}>Seid gegrüßt, Eure Geschätztheit</Text></View>
+          : <Text style={s.userTxt}>Hallo {player}</Text>}
         <Pressable onPress={onLogout}><Text style={s.userLink}>Abmelden</Text></Pressable>
       </View>
       <Logo />
@@ -388,6 +395,7 @@ function guessText(g?: Guess) {
 function Reveal({ person, guess, today, last, onNext, player, index, round }: {
   person: Person; guess: Guess; today: Date; last: boolean; onNext: () => void; player: string; index: number; round: Person[];
 }) {
+  const king = useContext(KingCtx);
   const year = guess.age != null ? today.getFullYear() - guess.age : null;
   const [trivia, setTrivia] = useState<string | null>(null);
   useEffect(() => {
@@ -402,13 +410,13 @@ function Reveal({ person, guess, today, last, onNext, player, index, round }: {
   let text: ReactNode;
   if (guess.leftApp) text = <>{player} hat die App verlassen und gibt für {N} keinen Tipp ab.</>;
   else if (year == null) text = <>{player} hat bei {N} kein Alter eingegeben.</>;
-  else text = claimText(player, N, <Text style={s.claimStrong}>{year}</Text>, guess.alive, index + today.getDate() * 3 + today.getMonth() * 31 + player.length);
+  else text = claimText(player, N, <Text style={s.claimStrong}>{year}</Text>, guess.alive, index + today.getDate() * 3 + today.getMonth() * 31 + player.length, king);
   return (
     <View>
       <View style={s.card}>
         <Text style={s.kicker}>Tipp gespeichert</Text>
         <Text style={s.claim}>{text}</Text>
-        {guess.whoDis && <Text style={s.claim}>{whoDisText(player, index + today.getDate() * 5 + today.getMonth() * 7 + player.length)}</Text>}
+        {guess.whoDis && <Text style={s.claim}>{whoDisText(player, index + today.getDate() * 5 + today.getMonth() * 7 + player.length, king)}</Text>}
         {guess.timedOut && <Text style={s.small}>Die Zeit war abgelaufen.</Text>}
         <Text style={s.small}>Ob das stimmt, siehst du, sobald alle gespielt haben.</Text>
         {!!trivia && (
@@ -473,11 +481,14 @@ function Summary({ people, result, today, onReset, player, group, extra }: { peo
   );
 }
 
+const KingCtx = createContext(false);
+
 function Btn({ label, onPress, disabled }: { label: string; onPress: () => void; disabled?: boolean }) {
+  const king = useContext(KingCtx);
   return (
     <Pressable onPress={onPress} disabled={disabled}
-      style={({ pressed }) => [s.btn, disabled && s.btnOff, pressed && !disabled && { transform: [{ scale: 0.98 }] }]}>
-      <Text style={s.btnTxt}>{label}</Text>
+      style={({ pressed }) => [s.btn, king && !disabled && { backgroundColor: C.gold }, disabled && s.btnOff, pressed && !disabled && { transform: [{ scale: 0.98 }] }]}>
+      <Text style={[s.btnTxt, king && !disabled && { color: C.ink }]}>{label}</Text>
     </Pressable>
   );
 }

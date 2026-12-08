@@ -87,9 +87,37 @@ const DEAD = [
   'hat den letzten Vorhang gesehen',
 ];
 
+// Für den Spitzenreiter: höfische Anrede („Eure Geschätztheit“)
+export const KING = 'Eure Geschätztheit';
+const KING_INTROS: string[] = [
+  'Eure Geschätztheit geruhen zu verkünden:',
+  'Eure Geschätztheit belieben zu behaupten:',
+  'Ein Erlass Eurer Geschätztheit:',
+  'Aus dem Thronsaal verlautet:',
+  'Eure Geschätztheit haben entschieden:',
+  'Eure Geschätztheit lassen verkünden:',
+  'Hört, hört! Eure Geschätztheit sprechen:',
+  'Eure Geschätztheit diktieren dem Hofschreiber:',
+  'Kraft ihrer Krone stellen Eure Geschätztheit fest:',
+  'Eure Geschätztheit wissen es selbstverständlich besser:',
+  'Von allerhöchster Stelle wird mitgeteilt:',
+  'Der Hofstaat notiert die Weisheit Eurer Geschätztheit:',
+];
+const KING_WHODIS: string[] = [
+  'Eure Geschätztheit haben allerdings keinen blassen Schimmer, wer das ist.',
+  'Selbst Eure Geschätztheit kennen diese Person nicht. Skandal bei Hofe.',
+  'Eure Geschätztheit geruhen, diese Person nicht zu kennen.',
+  'Der Hofstaat hat versäumt, Eure Geschätztheit über diese Person zu unterrichten.',
+  'Eure Geschätztheit verkehren nicht mit solchem Volk.',
+  'Diese Person wurde Eurer Geschätztheit nie vorgestellt.',
+  'Eure Geschätztheit halten das für einen Bauern aus dem Nachbardorf.',
+  'Ein Name, der nie bis in den Thronsaal vorgedrungen ist.',
+];
+
 // Verschiedene Primzahl-Schritte, damit sich die drei Teile unabhängig mischen
-export function claimText(p: string, N: ReactNode, Y: ReactNode, alive: boolean | null, seed: number): ReactNode {
-  const intro = INTROS[(seed * 7) % INTROS.length](p);
+export function claimText(p: string, N: ReactNode, Y: ReactNode, alive: boolean | null, seed: number, king = false): ReactNode {
+  const intro = king ? KING_INTROS[(seed * 7) % KING_INTROS.length] : INTROS[(seed * 7) % INTROS.length](p);
+  if (king) p = KING;
   const b = BIRTHS[(seed * 11 + 3) % BIRTHS.length];
   const birth = b.f(N, Y);
   if (alive == null) return <>{intro} {birth}. Ob noch am Leben, lässt {p} offen.</>;
@@ -126,6 +154,7 @@ const WHODIS: ((p: string) => string)[] = [
   (p) => `${p} hält die Person aber für jemanden aus dem Dschungelcamp, ganz sicher ist das nicht.`,
 ];
 
-export function whoDisText(p: string, seed: number): string {
+export function whoDisText(p: string, seed: number, king = false): string {
+  if (king) return KING_WHODIS[(seed * 17 + 2) % KING_WHODIS.length];
   return WHODIS[(seed * 17 + 2) % WHODIS.length](p);
 }

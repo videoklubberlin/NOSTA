@@ -177,6 +177,10 @@ export function Stats({ all, todayIso, group }: { all: PlayerResult[] | null | '
     });
   }
   if (!n) return null;
+  // Kronen-Tage: wer nach jedem aufgedeckten Spieltag vorne lag
+  const crownDays: Record<string, number> = Object.fromEntries(group.members.map((p) => [p, 0]));
+  const revDays = Array.from(new Set(rev.map((r) => r.day))).filter((d) => d >= group.from).sort();
+  for (const d of revDays) leaders(group, rev.filter((r) => r.day <= d), todayIso).forEach((p) => { crownDays[p]++; });
   const f = (x: number) => x.toLocaleString('de-DE');
   const worst = Object.entries(per).sort((a, b) => b[1] - a[1]);
   return (
@@ -193,6 +197,16 @@ export function Stats({ all, todayIso, group }: { all: PlayerResult[] | null | '
           </View>
         ))}
       </View>
+      {revDays.length > 0 && (
+        <View style={{ marginBottom: 6 }}>
+          {Object.entries(crownDays).sort((a, b) => b[1] - a[1]).map(([p, d], i) => (
+            <View key={p} style={[s.row, i > 0 && s.line]}>
+              <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6 }}><Crown size={18} /><Text style={s.rowName}>{p} trug die Krone</Text></View>
+              <Text style={s.rowPts}>{d} {d === 1 ? 'Tag' : 'Tage'}</Text>
+            </View>
+          ))}
+        </View>
+      )}
       {worst.map(([p, y], i) => (
         <View key={p} style={[s.row, i > 0 && s.line]}>
           <Text style={[s.rowName, { flex: 1 }]}>{p} hat sich bereits verschätzt um</Text>
