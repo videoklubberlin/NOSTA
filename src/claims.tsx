@@ -112,6 +112,8 @@ const KING_INTROS: string[] = [
   'Nach reiflicher Beratung mit dem Hofnarren verkünden Eure Geschätztheit:',
   'Eure Geschätztheit unterbrechen kurz das Bankett und verkünden:',
   'Laut Protokoll des Hofes gilt fortan:',
+  'Eure Majestät verkündet:',
+  'Eure Geschätztheit verkündet:',
 ];
 // Lebensstatus in höfischen Worten (nur für den Spitzenreiter)
 const KING_ALIVE = [
