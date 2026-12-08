@@ -15,6 +15,7 @@ import { pickTrivia, triviaFor, triviaText } from './src/trivia';
 import { claimText, whoDisText } from './src/claims';
 import { DayStrip, Eternal, isRevealed, leaders, standings, Stats, TipsBox, useAllResults } from './src/Social';
 import Crown from './src/Crown';
+import { KingCtx, useRoyal } from './src/king';
 import { checkGroupPassword, checkPassword, Group, GroupId, GROUPS, groupsOf, loadGroup, loadPlayer, Player, saveGroup, savePlayer } from './src/players';
 import Admin from './src/Admin';
 import Candles from './src/Candles';
@@ -180,11 +181,12 @@ export default function App() {
 
 function HomeBoards({ today, player, group }: { today: Date; player: Player; group: Group }) {
   const all = useAllResults(group.id);
+  const king = useContext(KingCtx);
   const todayIso = isoDay(today);
   const [sel, setSel] = useState(todayIso);
   const days = [todayIso, ...Array.from(new Set((Array.isArray(all) ? all : []).map((r) => r.day))).filter((d) => d < todayIso).sort().reverse()];
   const dt = new Date(sel + 'T12:00:00');
-  const title = sel === todayIso ? 'Die Tipps von heute' : `Die Tipps vom ${dt.getDate()}.${dt.getMonth() + 1}.`;
+  const title = sel === todayIso ? (king ? 'Die Urteile des Tages' : 'Die Tipps von heute') : `${king ? 'Die Urteile vom' : 'Die Tipps vom'} ${dt.getDate()}.${dt.getMonth() + 1}.`;
   return (
     <View>
       <DayStrip days={days} value={sel} onChange={setSel} todayIso={todayIso} />
@@ -300,17 +302,17 @@ function Home({ today, group, count, answered, onStart, onAdmin, adminLabel, tie
         {king
           ? <Text style={s.userTxt}>Seid gegrüßt, Eure Geschätztheit</Text>
           : <Text style={s.userTxt}>Hallo {player}</Text>}
-        <Pressable onPress={onLogout}><Text style={s.userLink}>Abmelden</Text></Pressable>
+        <Pressable onPress={onLogout}><Text style={s.userLink}>{king ? 'Abdanken' : 'Abmelden'}</Text></Pressable>
       </View>
       <Logo />
       <View style={s.card}>
         <Text style={s.kicker}>{dateText} · Edition Deutschland · {group.name}</Text>
         <Text style={s.h1}>{`${total.toLocaleString('de-DE')} Menschen haben heute Geburtstag.`}</Text>
-        <Text style={[s.small, { marginTop: 2, marginBottom: 2 }]}>(Hochrechnung aus Weltbevölkerung und Geburtstagsverteilung)</Text>
+        <Text style={[s.small, { marginTop: 2, marginBottom: 2 }]}>{king ? '(Hochrechnung der königlichen Statistiker aus Weltbevölkerung und Geburtstagsverteilung)' : '(Hochrechnung aus Weltbevölkerung und Geburtstagsverteilung)'}</Text>
         {count > 0
-          ? <Text style={s.picked}>Für das Quiz {count === 1 ? 'wurde 1 Person' : `wurden ${count} Leute`} ausgewählt.</Text>
-          : <Text style={s.picked}>Die Redaktion wählt die Geburtstagskinder für heute noch aus.</Text>}
-        <Text style={s.body}>Wie alt werden sie heute, und leben sie noch? Lass dir so viel Zeit, wie du willst, aber du hast nur einen Versuch.</Text>
+          ? <Text style={s.picked}>{king ? `Zur Audienz ${count === 1 ? 'wurde 1 Untertan' : `wurden ${count} Untertanen`} vorgeladen.` : `Für das Quiz ${count === 1 ? 'wurde 1 Person' : `wurden ${count} Leute`} ausgewählt.`}</Text>
+          : <Text style={s.picked}>{king ? 'Der Hofstaat wählt die Geburtstagskinder für heute noch aus.' : 'Die Redaktion wählt die Geburtstagskinder für heute noch aus.'}</Text>}
+        <Text style={s.body}>{king ? 'Wie alt werden Eure Untertanen heute, und weilen sie noch unter den Lebenden? Eure Geschätztheit haben alle Zeit des Reiches, doch nur einen Versuch.' : 'Wie alt werden sie heute, und leben sie noch? Lass dir so viel Zeit, wie du willst, aber du hast nur einen Versuch.'}</Text>
         <View style={s.rules}>
           {[
             ['4', 'Alter exakt'], ['2', '1 Jahr daneben'], ['1', '2 bis 3 Jahre daneben'], ['0', 'sonst, oder falscher Lebensstatus'],
@@ -321,8 +323,8 @@ function Home({ today, group, count, answered, onStart, onAdmin, adminLabel, tie
             </View>
           ))}
         </View>
-        <Text style={s.small}>Bei Verstorbenen zählt das Alter, das sie heute hätten. Wer die App während einer Frage verlässt, bekommt für diese Frage 0 Punkte.</Text>
-        <Btn label={answered > 0 ? `Weiter mit Person ${answered + 1}` : 'Runde starten'} onPress={onStart} disabled={count === 0} />
+        <Text style={s.small}>{king ? 'Bei Verstorbenen zählt das Alter, das sie heute hätten. Wer während einer Frage den Thronsaal verlässt, erhält für diese Frage 0 Punkte, auch Eure Geschätztheit.' : 'Bei Verstorbenen zählt das Alter, das sie heute hätten. Wer die App während einer Frage verlässt, bekommt für diese Frage 0 Punkte.'}</Text>
+        <Btn label={answered > 0 ? (king ? `Weiter mit Untertan ${answered + 1}` : `Weiter mit Person ${answered + 1}`) : (king ? 'Audienz eröffnen' : 'Runde starten')} onPress={onStart} disabled={count === 0} />
         {count === 0 && <Text style={s.small}>Sobald sie feststehen, geht es hier los. Die Seite schaut jede Minute von selbst nach.</Text>}
       </View>
       {ties}
@@ -341,6 +343,7 @@ function Question({ person, n, total, onAnswer, showDesc = true }: { person: Per
   const [digits, setDigits] = useState('');
   const [alive, setAlive] = useState<boolean | null>(true); // ohne Haken = lebt
   const [whoDis, setWhoDis] = useState(false);
+  const king = useContext(KingCtx);
   const done = useRef(false);
   const state = useRef({ digits, alive, whoDis });
   state.current = { digits, alive, whoDis };
@@ -369,7 +372,7 @@ function Question({ person, n, total, onAnswer, showDesc = true }: { person: Per
   return (
     <View>
       <View style={s.qHead}>
-        <Text style={s.kicker}>Person {n} von {total}</Text>
+        <Text style={s.kicker}>{king ? 'Untertan' : 'Person'} {n} von {total}</Text>
       </View>
       <View style={s.timerTrack}>
         <View style={[s.timerFill, { width: `${(n - 1) / total * 100}%`, backgroundColor: C.ink }]} />
@@ -381,7 +384,7 @@ function Question({ person, n, total, onAnswer, showDesc = true }: { person: Per
         <Text style={[s.ageBig, !digits && { color: C.grey }]}>{digits || '?'}</Text>
         <Pressable onPress={() => setAlive((v) => !v)} style={s.wdRow} accessibilityRole="checkbox" accessibilityState={{ checked: alive === false }}>
           <View style={[s.wdBox, alive === false && s.wdBoxOn]}>{alive === false && <Text style={s.wdMark}>✓</Text>}</View>
-          <Text style={s.wdTxt}>† Bereits verstorben</Text>
+          <Text style={s.wdTxt}>{king ? '† Ruht bereits in der Ahnengalerie' : '† Bereits verstorben'}</Text>
         </Pressable>
         <View style={s.pad}>
           {['1', '2', '3', '4', '5', '6', '7', '8', '9', '', '0', '⌫'].map((k, i) =>
@@ -395,9 +398,9 @@ function Question({ person, n, total, onAnswer, showDesc = true }: { person: Per
         </View>
         <Pressable onPress={() => setWhoDis((v) => !v)} style={s.wdRow} accessibilityRole="checkbox" accessibilityState={{ checked: whoDis }}>
           <View style={[s.wdBox, whoDis && s.wdBoxOn]}>{whoDis && <Text style={s.wdMark}>✓</Text>}</View>
-          <Text style={s.wdTxt}>Who dis? Ich weiß nicht, wer das ist</Text>
+          <Text style={s.wdTxt}>{king ? 'Who dis? Wurde mir nie vorgestellt' : 'Who dis? Ich weiß nicht, wer das ist'}</Text>
         </Pressable>
-        <Btn label="Tipp abgeben" onPress={() => submit()} disabled={!ready} />
+        <Btn label={king ? 'Urteil verkünden' : 'Tipp abgeben'} onPress={() => submit()} disabled={!ready} />
       </View>
     </View>
   );
@@ -432,18 +435,18 @@ function Reveal({ person, guess, today, last, onNext, player, index, round }: {
   return (
     <View>
       <View style={s.card}>
-        <Text style={s.kicker}>Tipp gespeichert</Text>
+        <Text style={s.kicker}>{king ? 'Ins Hofprotokoll eingetragen' : 'Tipp gespeichert'}</Text>
         <Text style={s.claim}>{text}</Text>
         {guess.whoDis && <Text style={s.claim}>{whoDisText(player, index + today.getDate() * 5 + today.getMonth() * 7 + player.length, king)}</Text>}
         {guess.timedOut && <Text style={s.small}>Die Zeit war abgelaufen.</Text>}
-        <Text style={s.small}>Ob das stimmt, siehst du, sobald alle gespielt haben.</Text>
+        <Text style={s.small}>{king ? 'Ob Eure Geschätztheit recht behalten, zeigt sich, sobald auch das gemeine Volk gespielt hat.' : 'Ob das stimmt, siehst du, sobald alle gespielt haben.'}</Text>
         {!!trivia && (
           <View style={s.trivia}>
-            <Text style={s.triviaKicker}>An diesem Tag</Text>
+            <Text style={s.triviaKicker}>{king ? 'Aus den Chroniken des Reiches' : 'An diesem Tag'}</Text>
             <Text style={s.triviaTxt}>{trivia}</Text>
           </View>
         )}
-        <Btn label={last ? 'Zur Übersicht' : 'Nächste Person'} onPress={onNext} />
+        <Btn label={last ? (king ? 'Zurück in den Thronsaal' : 'Zur Übersicht') : (king ? 'Nächster Untertan' : 'Nächste Person')} onPress={onNext} />
       </View>
     </View>
   );
@@ -467,17 +470,17 @@ function Summary({ people, result, today, onReset, player, group, extra, onLogou
       } else await Share.share({ message: shareText });
     } catch {}
   };
-  const verdictText = verdict(total, max, `${result.day}:${player ?? ''}`);
+  const verdictText = verdict(total, max, `${result.day}:${player ?? ''}`, king);
   return (
     <View>
       <View style={s.userBar}>
         <Text style={s.userTxt}>{king ? 'Seid gegrüßt, Eure Geschätztheit' : `Hallo ${player ?? ''}`}</Text>
-        <Pressable onPress={onLogout}><Text style={s.userLink}>Abmelden</Text></Pressable>
+        <Pressable onPress={onLogout}><Text style={s.userLink}>{king ? 'Abdanken' : 'Abmelden'}</Text></Pressable>
       </View>
       <Logo />
       {revealed ? (
         <View style={s.card}>
-          <Text style={s.kicker}>Dein Ergebnis heute</Text>
+          <Text style={s.kicker}>{king ? 'Das heutige Ergebnis Eurer Geschätztheit' : 'Dein Ergebnis heute'}</Text>
           <Text style={s.totalNum}>{total}<Text style={s.totalMax}> / {max}</Text></Text>
           <Text style={s.h2}>{verdictText}</Text>
           <Text style={s.squares}>{squares}</Text>
@@ -485,15 +488,15 @@ function Summary({ people, result, today, onReset, player, group, extra, onLogou
         </View>
       ) : (
         <View style={s.card}>
-          <Text style={s.kicker}>Alle Tipps abgegeben</Text>
-          <Text style={s.h2}>Jetzt heißt es warten.</Text>
-          <Text style={s.body}>Ausgewertet wird, sobald alle aus {group.name} gespielt haben, spätestens um Mitternacht. Dann erscheinen die echten Zahlen und die Punkte.</Text>
+          <Text style={s.kicker}>{king ? 'Alle Urteile verkündet' : 'Alle Tipps abgegeben'}</Text>
+          <Text style={s.h2}>{king ? 'Nun harren Eure Geschätztheit des gemeinen Volkes.' : 'Jetzt heißt es warten.'}</Text>
+          <Text style={s.body}>{king ? `Verkündet wird, sobald auch die übrigen Untertanen von ${group.name} gespielt haben, spätestens wenn um Mitternacht die Glocken läuten. Dann werden die wahren Zahlen und die Punkte verlesen.` : `Ausgewertet wird, sobald alle aus ${group.name} gespielt haben, spätestens um Mitternacht. Dann erscheinen die echten Zahlen und die Punkte.`}</Text>
         </View>
       )}
       {extra}
-      <TipsBox day={result.day} title="Die Tipps von heute" todayIso={todayIso} all={all} player={player} group={group} />
+      <TipsBox day={result.day} title={king ? 'Die Urteile des Tages' : 'Die Tipps von heute'} todayIso={todayIso} all={all} player={player} group={group} />
       <Eternal all={all} todayIso={todayIso} player={player} group={group} />
-      <Text style={[s.small, { textAlign: 'center' }]}>Morgen gibt es neue Geburtstagskinder.</Text>
+      <Text style={[s.small, { textAlign: 'center' }]}>{king ? 'Morgen werden neue Untertanen vorgeführt.' : 'Morgen gibt es neue Geburtstagskinder.'}</Text>
       {/* Nur im Prototyp: erlaubt erneutes Testen. In der echten App gibt es einen Versuch pro Tag. */}
       {player === 'Robin' && (
         <Pressable onPress={onReset} style={s.whoDis}>
@@ -504,7 +507,6 @@ function Summary({ people, result, today, onReset, player, group, extra, onLogou
   );
 }
 
-const KingCtx = createContext(false);
 // MELLON: wer führt, bekommt die Krone auf sein Kerzenmännchen im Logo
 const LeadersCtx = createContext<string[]>([]);
 

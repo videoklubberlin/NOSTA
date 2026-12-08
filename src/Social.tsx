@@ -7,6 +7,7 @@ import type { Guess } from './game';
 import { Group, Player } from './players';
 import { C, ptsColor, R } from './theme';
 import Crown from './Crown';
+import { useKing } from './king';
 
 
 export function useAllResults(group: string) {
@@ -38,6 +39,7 @@ function tip(g?: Guess) {
 export function TipsBox({ day, title, todayIso, all, player, group }: {
   day: string; title: string; todayIso: string; all: PlayerResult[] | null | 'loading'; player: Player | null; group: Group;
 }) {
+  const king = useKing();
   const PLAYERS = group.members;
   if (all === 'loading') return <View style={s.card}><Text style={s.h2}>{title}</Text><Text style={s.small}>Lade …</Text></View>;
   if (all === null) return <View style={s.card}><Text style={s.h2}>{title}</Text><Text style={s.small}>Gerade keine Verbindung zur Datenbank. Die Tipps erscheinen, sobald sie wieder da ist.</Text></View>;
@@ -55,7 +57,7 @@ export function TipsBox({ day, title, todayIso, all, player, group }: {
       <Text style={s.h2}>{title}</Text>
       {!revealed && (
         <>
-          <Text style={s.small}>Ausgewertet wird, sobald alle gespielt haben, spätestens um Mitternacht.</Text>
+          <Text style={s.small}>{king ? 'Verkündet wird, sobald alle gespielt haben, spätestens wenn um Mitternacht die Glocken läuten.' : 'Ausgewertet wird, sobald alle gespielt haben, spätestens um Mitternacht.'}</Text>
           <View style={s.statusRow}>
             {PLAYERS.map((p) => {
               const r = byP(p);
@@ -108,7 +110,7 @@ export function TipsBox({ day, title, todayIso, all, player, group }: {
             </View>
           )}
           <Text style={s.small}>
-            {revealed ? 'Grün 4 Punkte · Blau 2 · Gelb 1 · Schwarz 0. † = verstorben, * = Who dis?' : 'Deine Tipps. ✓ = die anderen haben schon getippt. † = verstorben, * = Who dis?'}
+            {revealed ? 'Grün 4 Punkte · Blau 2 · Gelb 1 · Schwarz 0. † = verstorben, * = Who dis?' : (king ? 'Die Urteile Eurer Geschätztheit. ✓ = das Volk hat schon getippt.' : 'Deine Tipps. ✓ = die anderen haben schon getippt.') + ' † = verstorben, * = Who dis?'}
           </Text>
         </View>
       )}
@@ -138,11 +140,12 @@ export function leaders(group: Group, all: PlayerResult[] | null | 'loading', to
 }
 
 export function Eternal({ all, todayIso, player, group }: { all: PlayerResult[] | null | 'loading'; todayIso: string; player: Player | null; group: Group }) {
+  const king = useKing();
   const rows = standings(group, all, todayIso);
   const kings = leaders(group, all, todayIso);
   return (
     <View style={s.card}>
-      <Text style={s.h2}>Ewige Rangliste · {group.name}</Text>
+      <Text style={s.h2}>{king ? 'Ewige Thronfolge' : 'Ewige Rangliste'} · {group.name}</Text>
       {all === null && <Text style={s.small}>Gerade keine Verbindung zur Datenbank, neue Runden fehlen hier noch.</Text>}
       {rows.map((r, i) => (
         <View key={r.p} style={[s.row, i > 0 && s.line]}>
@@ -166,6 +169,7 @@ export function Eternal({ all, todayIso, player, group }: { all: PlayerResult[] 
 
 // Statistik (als Gag): nur aufgedeckte Runden, damit nichts verraten wird
 export function Stats({ all, todayIso, group }: { all: PlayerResult[] | null | 'loading'; todayIso: string; group: Group }) {
+  const king = useKing();
   if (!Array.isArray(all)) return null;
   const rev = all.filter((r) => isRevealed(r.day, todayIso, all, group.members));
   let n = 0, off = 0;
@@ -191,7 +195,7 @@ export function Stats({ all, todayIso, group }: { all: PlayerResult[] | null | '
   const worst = Object.entries(per).sort((a, b) => b[1] - a[1]);
   return (
     <View style={s.card}>
-      <Text style={s.h2}>Statistik des Grauens</Text>
+      <Text style={s.h2}>{king ? 'Königliche Chronik des Grauens' : 'Statistik des Grauens'}</Text>
       <Text style={s.statBig}>{f(n)} Geburtstage geschätzt</Text>
       <Text style={s.statBig}>{f(off)} Jahre daneben</Text>
       <Text style={s.small}>Im Schnitt {(off / n).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Jahre pro Tipp.</Text>
