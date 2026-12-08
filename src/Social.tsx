@@ -6,6 +6,7 @@ import { loadAllResults, PlayerResult } from './backend';
 import type { Guess } from './game';
 import { Group, Player } from './players';
 import { C, ptsColor, R } from './theme';
+import Crown from './Crown';
 
 
 export function useAllResults(group: string) {
@@ -113,9 +114,10 @@ export function TipsBox({ day, title, todayIso, all, player, group }: {
   );
 }
 
-export function Eternal({ all, todayIso, player, group }: { all: PlayerResult[] | null | 'loading'; todayIso: string; player: Player | null; group: Group }) {
+// Ewiger Punktestand je Spieler (Startwerte + aufgedeckte Runden), absteigend sortiert
+export function standings(group: Group, all: PlayerResult[] | null | 'loading', todayIso: string) {
   const list = Array.isArray(all) ? all : [];
-  const rows = group.members.map((p) => {
+  return group.members.map((p) => {
     let pts = group.start[p] ?? 0;
     let days = 0;
     for (const r of list) {
@@ -124,6 +126,17 @@ export function Eternal({ all, todayIso, player, group }: { all: PlayerResult[] 
     }
     return { p, pts, days };
   }).sort((a, b) => b.pts - a.pts);
+}
+// Spitzenreiter (bei Gleichstand alle); leer, solange niemand Punkte hat
+export function leaders(group: Group, all: PlayerResult[] | null | 'loading', todayIso: string): Player[] {
+  const rows = standings(group, all, todayIso);
+  if (!rows.length || rows[0].pts <= 0) return [];
+  return rows.filter((r) => r.pts === rows[0].pts).map((r) => r.p);
+}
+
+export function Eternal({ all, todayIso, player, group }: { all: PlayerResult[] | null | 'loading'; todayIso: string; player: Player | null; group: Group }) {
+  const rows = standings(group, all, todayIso);
+  const top = rows.length ? rows[0].pts : 0;
   return (
     <View style={s.card}>
       <Text style={s.h2}>Ewige Rangliste · {group.name}</Text>
@@ -132,7 +145,10 @@ export function Eternal({ all, todayIso, player, group }: { all: PlayerResult[] 
         <View key={r.p} style={[s.row, i > 0 && s.line]}>
           <Text style={s.rank}>{i + 1}</Text>
           <View style={{ flex: 1 }}>
-            <Text style={s.rowName}>{r.p}{r.p === player ? ' (du)' : ''}</Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}>
+              <Text style={s.rowName}>{r.p}{r.p === player ? ' (du)' : ''}</Text>
+              {r.pts === top && top > 0 && <Crown size={20} />}
+            </View>
             <Text style={s.rowSub}>Jahr 1{r.days ? ` + ${r.days} ${r.days === 1 ? 'Runde' : 'Runden'} in der App` : ''}</Text>
           </View>
           <Text style={s.rowPts}>{r.pts}</Text>

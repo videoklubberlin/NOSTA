@@ -13,7 +13,8 @@ import Tiebreak from './src/Tiebreak';
 import { autoPicksAsync } from './src/wikidata';
 import { pickTrivia, triviaFor, triviaText } from './src/trivia';
 import { claimText, whoDisText } from './src/claims';
-import { DayStrip, Eternal, isRevealed, Stats, TipsBox, useAllResults } from './src/Social';
+import { DayStrip, Eternal, isRevealed, leaders, standings, Stats, TipsBox, useAllResults } from './src/Social';
+import Crown from './src/Crown';
 import { checkGroupPassword, checkPassword, Group, GroupId, GROUPS, groupsOf, loadGroup, loadPlayer, Player, saveGroup, savePlayer } from './src/players';
 import Admin from './src/Admin';
 import Candles from './src/Candles';
@@ -219,6 +220,11 @@ function Login({ onLogin }: { onLogin: (p: Player, pw: string, g: GroupId) => vo
     if (!checkPassword(who, pw)) return setErr('Falsches Passwort. Tipp: dein Alter, ausgeschrieben.');
     onLogin(who, pw, g);
   };
+  // Wer führt, steht vorne und trägt die Krone
+  const res = useAllResults(g ?? 'mellon');
+  const todayIso = isoDay(berlinToday());
+  const order = g ? standings(GROUPS[g], res, todayIso).map((r) => r.p) : [];
+  const kings = g ? leaders(GROUPS[g], res, todayIso) : [];
   return (
     <View>
       <Logo />
@@ -243,9 +249,9 @@ function Login({ onLogin }: { onLogin: (p: Player, pw: string, g: GroupId) => vo
         {g && gateOk && (
           <>
             <Text style={[s.h2, { marginTop: 18 }]}>Wer spielt?</Text>
-            <View style={[s.status, { flexWrap: 'wrap' }]}>
-              {GROUPS[g].members.map((p) => (
-                <View key={p} style={s.loginCell}><Toggle label={p} active={who === p} color={C.ink} onPress={() => { setWho(p); setErr(''); }} /></View>
+            <View style={[s.status, { flexWrap: 'wrap', marginTop: 20 }]}>
+              {order.map((p) => (
+                <View key={p} style={s.loginCell}><Toggle label={p} crown={kings.includes(p)} active={who === p} color={C.ink} onPress={() => { setWho(p); setErr(''); }} /></View>
               ))}
             </View>
             <Text style={s.ageLabelLeft}>Passwort</Text>
@@ -476,15 +482,17 @@ function Btn({ label, onPress, disabled }: { label: string; onPress: () => void;
   );
 }
 
-function Toggle({ label, active, color, onPress }: { label: string; active: boolean; color: string; onPress: () => void }) {
+function Toggle({ label, active, color, onPress, crown }: { label: string; active: boolean; color: string; onPress: () => void; crown?: boolean }) {
   return (
     <Pressable onPress={onPress} style={[s.toggle, active && { backgroundColor: color, borderColor: color }]}>
+      {crown && <View style={s.crownTop} pointerEvents="none"><Crown size={32} /></View>}
       <Text style={[s.toggleTxt, active && { color: '#fff' }]}>{label}</Text>
     </Pressable>
   );
 }
 
 const s = StyleSheet.create({
+  crownTop: { position: 'absolute', top: -21, left: 0, right: 0, alignItems: 'center' },
   root: { flex: 1, backgroundColor: C.bg, overflow: 'hidden' },
   scroll: { flexGrow: 1, paddingHorizontal: 18, paddingTop: 40, paddingBottom: 40 },
   wrap: { width: '100%', maxWidth: 480, alignSelf: 'center' },
