@@ -12,8 +12,8 @@ function seeded(seed: number) {
   return () => { s = (Math.imul(s ^ (s >>> 15), 2246822507) + 0x9e3779b9) >>> 0; return s / 4294967296; };
 }
 
-export default function Tiebreak({ status, player, group, all, onDone }: {
-  status: RoundStatus; player: string; group: string; all: PlayerResult[] | null; onDone: () => void;
+export default function Tiebreak({ status, player, group, all, onDone, showDesc = true }: {
+  status: RoundStatus; player: string; group: string; showDesc?: boolean; all: PlayerResult[] | null; onDone: () => void;
 }) {
   const day = status.day ?? '';
   const others = (status.tied ?? []).filter((p) => p !== player);
@@ -69,7 +69,7 @@ export default function Tiebreak({ status, player, group, all, onDone }: {
       {phase === 'question' && status.person && (
         <>
           <View style={s.row}><Text style={s.h2}>{status.person.name}</Text><Text style={s.timer}>{left}</Text></View>
-          <Text style={s.small}>{hint(status.person.desc)}</Text>
+          {showDesc && <Text style={s.small}>{hint(status.person.desc)}</Text>}
           <Text style={s.body}>Wie alt wäre diese Person am {date} geworden?</Text>
           <TextInput value={val} onChangeText={(t) => setVal(t.replace(/\D/g, '').slice(0, 4))} keyboardType="number-pad" autoFocus
             placeholder="Alter" placeholderTextColor={C.soft} style={s.input} onSubmitEditing={() => val && send(parseInt(val, 10))} />

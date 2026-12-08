@@ -122,7 +122,7 @@ export default function App() {
               player={player} onLogout={logout}
               onAdmin={canOpenAdmin ? () => setScreen('admin') : undefined}
               ties={ed.ties.map((t) => (
-                <Tiebreak key={t.status.day} status={t.status} player={player!} group={gid} all={Array.isArray(allRes) ? allRes : null} onDone={ed.refresh} />
+                <Tiebreak key={t.status.day} status={t.status} player={player!} group={gid} showDesc={!group.hideDesc} all={Array.isArray(allRes) ? allRes : null} onDone={ed.refresh} />
               ))}
               adminLabel={allowed === 'all' ? 'Redaktion: Geburtstagskinder auswählen' : `Du hast gewonnen! Stelle die Runde für ${allowed[0] && isoDay(allowed[0]) === day ? 'heute' : 'morgen'} zusammen`} />
           )}
@@ -130,7 +130,7 @@ export default function App() {
             <Admin today={today} group={gid} allowed={canOpenAdmin ? allowed : 'all'} onClose={() => { setScreen('loading'); loadRound(false, player, gid); }} />
           )}
           {screen === 'question' && people[idx] && (
-            <Question key={idx} person={people[idx]} n={idx + 1} total={people.length} onAnswer={answer} />
+            <Question key={idx} person={people[idx]} n={idx + 1} total={people.length} onAnswer={answer} showDesc={!group.hideDesc} />
           )}
           {screen === 'reveal' && people[idx] && (
             <Reveal person={people[idx]} guess={result.guesses[idx]} today={today} player={player ?? ''}
@@ -140,7 +140,7 @@ export default function App() {
             <Summary people={people} result={result} today={today} player={player} group={group}
               extra={<>
                 {ed.ties.map((t) => (
-                  <Tiebreak key={t.status.day} status={t.status} player={player!} group={gid} all={Array.isArray(allRes) ? allRes : null} onDone={ed.refresh} />
+                  <Tiebreak key={t.status.day} status={t.status} player={player!} group={gid} showDesc={!group.hideDesc} all={Array.isArray(allRes) ? allRes : null} onDone={ed.refresh} />
                 ))}
                 {canOpenAdmin && allowed !== 'all' && <Btn label={`Du hast gewonnen! Stelle die Runde für ${allowed[0] && isoDay(allowed[0]) === day ? 'heute' : 'morgen'} zusammen`} onPress={() => setScreen('admin')} />}
               </>}
@@ -285,7 +285,7 @@ function Home({ today, group, count, answered, onStart, onAdmin, adminLabel, tie
   );
 }
 
-function Question({ person, n, total, onAnswer }: { person: Person; n: number; total: number; onAnswer: (g: Guess) => void }) {
+function Question({ person, n, total, onAnswer, showDesc = true }: { person: Person; n: number; total: number; onAnswer: (g: Guess) => void; showDesc?: boolean }) {
   const [digits, setDigits] = useState('');
   const [alive, setAlive] = useState<boolean | null>(null);
   const [whoDis, setWhoDis] = useState(false);
@@ -320,7 +320,7 @@ function Question({ person, n, total, onAnswer }: { person: Person; n: number; t
   };
   const ready = digits !== '' && alive !== null;
   const pct = left / QUESTION_SECONDS;
-  const h = hint(person.desc);
+  const h = showDesc ? hint(person.desc) : '';
 
   return (
     <View>
