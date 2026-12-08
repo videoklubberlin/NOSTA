@@ -66,12 +66,24 @@ export default function App() {
       setPeople(r.people?.length ? r.people : roundFor(today, sel.selection, auto));
       setResult(r);
       setScreen(goAdmin ? 'admin' : r.finished ? 'summary' : 'home');
+    } else if (gg !== 'mellon' && sel.status !== 'ok') {
+      // Testgruppen spielen erst, wenn die Redaktion die Personen für heute festgelegt hat
+      setPeople([]);
+      setResult({ day, guesses: [], points: [], finished: false });
+      setScreen('home');
     } else {
       setPeople(roundFor(today, sel.selection, auto));
       setResult({ day, guesses: [], points: [], finished: false });
       setScreen(goAdmin ? 'admin' : 'home');
     }
   }, [day, today]);
+
+  // Warten auf die Redaktion: jede Minute neu nachsehen
+  useEffect(() => {
+    if (screen !== 'home' || people.length > 0 || !player) return;
+    const t = setInterval(() => loadRound(false, player, gid), 60000);
+    return () => clearInterval(t);
+  }, [screen, people.length, player, gid, loadRound]);
 
   useEffect(() => {
     loadPlayer().then((who) => { setPlayer(who); loadRound(wantsAdmin(), who); });
@@ -259,7 +271,9 @@ function Home({ today, group, count, answered, onStart, onAdmin, adminLabel, tie
       <View style={s.card}>
         <Text style={s.kicker}>{dateText} · Edition Deutschland · {group.name}</Text>
         <Text style={s.h1}>{`${total.toLocaleString('de-DE')} Menschen haben heute Geburtstag.`}</Text>
-        <Text style={s.picked}>Für das Quiz {count === 1 ? 'wurde 1 Person' : `wurden ${count} Leute`} ausgewählt.</Text>
+        {count > 0
+          ? <Text style={s.picked}>Für das Quiz {count === 1 ? 'wurde 1 Person' : `wurden ${count} Leute`} ausgewählt.</Text>
+          : <Text style={s.picked}>Die Redaktion wählt die Geburtstagskinder für heute noch aus.</Text>}
         <Text style={[s.small, { marginTop: 0, marginBottom: 6 }]}>Hochrechnung aus Weltbevölkerung und Geburtstagsverteilung.</Text>
         <Text style={s.body}>Wie alt werden sie heute, und leben sie noch? Du hast 15 Sekunden pro Person und nur einen Versuch.</Text>
         <View style={s.rules}>
@@ -274,7 +288,7 @@ function Home({ today, group, count, answered, onStart, onAdmin, adminLabel, tie
         </View>
         <Text style={s.small}>Bei Verstorbenen zählt das Alter, das sie heute hätten. Wer die App während einer Frage verlässt, bekommt für diese Frage 0 Punkte.</Text>
         <Btn label={answered > 0 ? `Weiter mit Person ${answered + 1}` : 'Runde starten'} onPress={onStart} disabled={count === 0} />
-        {count === 0 && <Text style={s.small}>Für heute sind noch keine Daten vorhanden.</Text>}
+        {count === 0 && <Text style={s.small}>Sobald sie feststehen, geht es hier los. Die Seite schaut jede Minute von selbst nach.</Text>}
       </View>
       {ties}
       {onAdmin && adminLabel?.startsWith('Du hast') && <Btn label={adminLabel} onPress={onAdmin} />}
