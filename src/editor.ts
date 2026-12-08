@@ -23,7 +23,7 @@ export function useEditor(player: Player | null, group: string, today: Date, all
   const iso = isoDay(today);
 
   useEffect(() => {
-    if (!player || inArtifact()) return;
+    if (!player || inArtifact() || group !== 'mellon') return;
     let alive = true;
     setSt([null, null]);
     const load = () => Promise.all([roundStatus(iso, group), roundStatus(isoDay(addDays(today, 1)), group)]).then((r) => { if (alive) setSt(r); });
@@ -32,7 +32,8 @@ export function useEditor(player: Player | null, group: string, today: Date, all
     return () => { alive = false; clearInterval(t); };
   }, [player, group, iso, today, tick]);
 
-  if (!player) return { allowed: [], ties: [], refresh };
+  // Testgruppen spielen die MELLON-Auswahl: keine eigene Redaktion, kein Stechen
+  if (!player || group !== 'mellon') return { allowed: [], ties: [], refresh };
   if (inArtifact()) return { allowed: artifactEditor && player === ADMIN && group === 'mellon' ? 'all' : [], ties: [], refresh };
   if (player === ADMIN) {
     return { allowed: 'all', ties: tiesFor(player, today, st), refresh };

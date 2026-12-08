@@ -24,7 +24,7 @@ OPTIONAL{?p schema:description ?ds FILTER(LANG(?ds)="de")}
 
 type B = Record<string, { value: string } | undefined>;
 const mem: Record<string, Promise<Person[]>> = {};
-const CACHE = (key: string) => `nosta:wd:v1:${key}`;
+const CACHE = (key: string) => `nosta:wd:v2:${key}`;
 
 async function fetchDay(key: string): Promise<Person[]> {
   const [m, d] = key.split('-').map(Number);
@@ -43,6 +43,7 @@ async function fetchDay(key: string): Promise<Person[]> {
           birth: (x.birth?.value ?? '').replace(/T.*/, ''),
           death: x.death ? x.death.value.replace(/T.*/, '') : '',
           german: cit.some((q) => DE.has(q)),
+          pop: Math.round(+(x.links?.value ?? 0) + (fol > 0 ? 20 * Math.max(0, Math.log10(fol) - 3) : 0)),
         } as Person,
         v: +(x.links?.value ?? 0) + (fol > 0 ? 20 * Math.max(0, Math.log10(fol) - 3) : 0),
       };
@@ -73,19 +74,16 @@ export function liveCandidates(key: string): Promise<Person[]> {
   return mem[key];
 }
 
-// Automatische Vorauswahl für Tage ohne mitgelieferte Daten: wie im Build-Skript
-// 5 deutsch (ab 1900), 3 international (ab 1900), 2 historisch (vor 1900), nach Bekanntheit.
+// Bekanntheit für die Auswahl: Wikipedia-Sprachversionen (+ Social-Media-Bonus), Deutsche bekommen einen Bonus.
+// So schlägt ein deutscher Nationalspieler eine Nebenrolle aus einer US-Serie.
+export const GERMAN_BONUS = 25;
+export const rank = (p: Person) => (p.pop ?? 0) + (p.german ? GERMAN_BONUS : 0);
+export const byRank = (list: Person[]) => [...list].sort((a, b) => rank(b) - rank(a));
+
+// Automatische Auswahl (nur wenn niemand auswählt): die 10 bekanntesten Geburtstagskinder des Tages.
 import { autoPicks } from './game';
 export async function autoPicksAsync(key: string): Promise<Person[]> {
-  const fixed = autoPicks(key);
-  if (fixed.length) return fixed;
-  const c = await liveCandidates(key);
-  const yr = (p: Person) => parseInt(p.birth, 10);
-  const pick: Person[] = [];
-  const take = (arr: Person[], n: number) => { for (const x of arr) { if (n <= 0) break; if (!pick.includes(x)) { pick.push(x); n--; } } };
-  take(c.filter((x) => x.german && yr(x) >= 1900), 5);
-  take(c.filter((x) => !x.german && yr(x) >= 1900), 3);
-  take(c.filter((x) => yr(x) < 1900), 2);
-  take(c, 10 - pick.length);
-  return pick;
+  const live = await liveCandidates(key);
+  if (live.length) return byRank(live).slice(0, 10);
+  return autoPicks(key); // Notfall, falls Wikidata nicht erreichbar ist
 }

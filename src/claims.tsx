@@ -97,3 +97,35 @@ export function claimText(p: string, N: ReactNode, Y: ReactNode, alive: boolean 
   const status = list[(seed * 13 + 5) % list.length];
   return b.own ? <>{intro} {birth}, und {N} {status}.</> : <>{intro} {birth} und {status}.</>;
 }
+
+// Zusatz, wenn jemand "Who dis?" angekreuzt hat
+const WHODIS: ((p: string) => string)[] = [
+  (p) => `${p} ist aber zu doof, um zu wissen, wer das ist.`,
+  (p) => `${p} hat aber keinen blassen Schimmer, wer das sein soll.`,
+  (p) => `${p} hat allerdings nicht die leiseste Ahnung, wer das ist.`,
+  (p) => `Wer das ist, weiß ${p} aber nicht mal ansatzweise.`,
+  (p) => `${p} hat den Namen aber noch nie im Leben gehört.`,
+  (p) => `${p} würde die Person aber nicht mal erkennen, wenn sie vor der Tür stünde.`,
+  (p) => `${p} hat aber geraten wie ein Blinder beim Dartspielen.`,
+  (p) => `${p} kennt die Person aber ungefähr so gut wie den Hausmeister vom Bundestag.`,
+  (p) => `Ehrlich gesagt: ${p} hat keinen Plan, wer das ist.`,
+  (p) => `${p} versteht bei dem Namen aber nur Bahnhof.`,
+  (p) => `${p} tappt bei der Person aber völlig im Dunkeln.`,
+  (p) => `${p} hat aber nur ins Blaue geschossen.`,
+  (p) => `${p} hat bei dem Namen aber erst mal an eine Zahnpasta gedacht.`,
+  (p) => `${p} müsste die Person aber erst googeln.`,
+  (p) => `${p} hält das aber für einen ausgedachten Namen.`,
+  (p) => `${p} hat davon aber so viel Ahnung wie eine Kuh vom Sonntag.`,
+  (p) => `${p} kennt die Person aber nur vom Hörensagen, und zwar von gerade eben.`,
+  (p) => `${p} zuckt bei dem Namen aber nur mit den Schultern.`,
+  (p) => `${p} hat aber keinen Schimmer, nicht mal einen ganz kleinen.`,
+  (p) => `${p} gibt aber offen zu: Who dis?`,
+  (p) => `${p} hat bei dem Namen aber nur ein großes Fragezeichen im Gesicht.`,
+  (p) => `${p} könnte die Person aber nicht mal aus einer Reihe von zwei Leuten rauspicken.`,
+  (p) => `${p} hat aber nach Gefühl getippt, und das Gefühl war leer.`,
+  (p) => `${p} hält die Person aber für jemanden aus dem Dschungelcamp, ganz sicher ist das nicht.`,
+];
+
+export function whoDisText(p: string, seed: number): string {
+  return WHODIS[(seed * 17 + 2) % WHODIS.length](p);
+}

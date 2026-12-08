@@ -12,7 +12,7 @@ import { useEditor } from './src/editor';
 import Tiebreak from './src/Tiebreak';
 import { autoPicksAsync } from './src/wikidata';
 import { pickTrivia, triviaFor, triviaText } from './src/trivia';
-import { claimText } from './src/claims';
+import { claimText, whoDisText } from './src/claims';
 import { Eternal, isRevealed, TipsBox, useAllResults } from './src/Social';
 import { checkGroupPassword, checkPassword, Group, GroupId, GROUPS, groupsOf, loadGroup, loadPlayer, Player, saveGroup, savePlayer } from './src/players';
 import Admin from './src/Admin';
@@ -60,7 +60,7 @@ export default function App() {
     const stored = g ?? (await loadGroup());
     const gg: GroupId = stored && mine.includes(stored) ? stored : mine[0] ?? 'mellon';
     setGid(gg);
-    const [r, sel, auto] = await Promise.all([loadDay(day, who, gg), loadSelection(dayKey(today), isoDay(today), gg), autoPicksAsync(dayKey(today))]);
+    const [r, sel, auto] = await Promise.all([loadDay(day, who, gg), loadSelection(dayKey(today), isoDay(today), 'mellon'), autoPicksAsync(dayKey(today))]);
     if (r && r.guesses.length > 0) {
       // Wer schon angefangen hat, behält seine Runde. Neuladen während einer Frage zählt 0 Punkte.
       setPeople(r.people?.length ? r.people : roundFor(today, sel.selection, auto));
@@ -393,7 +393,7 @@ function Reveal({ person, guess, today, last, onNext, player, index, round }: {
       <View style={s.card}>
         <Text style={s.kicker}>Tipp gespeichert</Text>
         <Text style={s.claim}>{text}</Text>
-        {guess.whoDis && <Text style={s.small}>Und gibt zu: Who dis? Keine Ahnung, wer das ist.</Text>}
+        {guess.whoDis && <Text style={s.claim}>{whoDisText(player, index + today.getDate() * 5 + today.getMonth() * 7 + player.length)}</Text>}
         {guess.timedOut && <Text style={s.small}>Die Zeit war abgelaufen.</Text>}
         <Text style={s.small}>Ob das stimmt, siehst du, sobald alle gespielt haben.</Text>
         {!!trivia && (

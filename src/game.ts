@@ -10,6 +10,7 @@ export type Person = {
   birth: string; // YYYY-MM-DD
   death: string; // YYYY-MM-DD oder ''
   german: boolean;
+  pop?: number; // Bekanntheit (nur bei Live-Daten aus Wikidata)
 };
 
 export type Guess = {

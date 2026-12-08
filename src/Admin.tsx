@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { candidatesFor, dayKey, hint, isoDay, MAX_PICK, Person } from './game';
-import { autoPicksAsync, liveCandidates } from './wikidata';
+import { autoPicksAsync, byRank, liveCandidates } from './wikidata';
 import { GroupId, GROUPS } from './players';
 import { backendAvailable, loadSelection, saveSelection, Selection } from './backend';
 import { C, R } from './theme';
@@ -51,7 +51,7 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
   const all = useMemo(() => {
     const seen = new Set<string>();
     const out: Person[] = [];
-    const liveList = Array.isArray(live) ? live : [];
+    const liveList = Array.isArray(live) ? byRank(live) : [];
     for (const p of [...(liveList.length ? liveList : candidatesFor(key)), ...candidatesFor(key), ...custom]) {
       if (!seen.has(p.id)) { seen.add(p.id); out.push(p); }
     }
