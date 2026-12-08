@@ -42,6 +42,7 @@ export function TipsBox({ day, title, todayIso, all, player, group }: {
   if (all === 'loading') return <View style={s.card}><Text style={s.h2}>{title}</Text><Text style={s.small}>Lade …</Text></View>;
   if (all === null) return <View style={s.card}><Text style={s.h2}>{title}</Text><Text style={s.small}>Gerade keine Verbindung zur Datenbank. Die Tipps erscheinen, sobald sie wieder da ist.</Text></View>;
   const rs = all.filter((r) => r.day === day);
+  const kings = leaders(group, all, todayIso);
   const byP = (p: Player) => rs.find((r) => r.player === p);
   const revealed = isRevealed(day, todayIso, all, PLAYERS);
   const mine = player ? byP(player) : undefined;
@@ -61,6 +62,7 @@ export function TipsBox({ day, title, todayIso, all, player, group }: {
               const st = r?.finished ? 'fertig' : r ? 'spielt' : 'offen';
               return (
                 <View key={p} style={[s.pill, r?.finished && { backgroundColor: C.ink, borderColor: C.ink }]}>
+                  {kings.includes(p) && <View style={{ position: 'absolute', top: -13, left: 0, right: 0, alignItems: 'center' }} pointerEvents="none"><Crown size={16} /></View>}
                   <Text style={[s.pillName, r?.finished && { color: '#fff' }]}>{p}</Text>
                   <Text style={[s.pillSt, r?.finished && { color: '#fff' }]}>{st}</Text>
                 </View>
@@ -127,16 +129,17 @@ export function standings(group: Group, all: PlayerResult[] | null | 'loading', 
     return { p, pts, days };
   }).sort((a, b) => b.pts - a.pts);
 }
-// Spitzenreiter (bei Gleichstand alle); leer, solange niemand Punkte hat
+// Spitzenreiter: genau einer. Bei Gleichstand an der Spitze oder ohne Punkte bekommt niemand die Krone.
 export function leaders(group: Group, all: PlayerResult[] | null | 'loading', todayIso: string): Player[] {
   const rows = standings(group, all, todayIso);
   if (!rows.length || rows[0].pts <= 0) return [];
-  return rows.filter((r) => r.pts === rows[0].pts).map((r) => r.p);
+  if (rows.length > 1 && rows[1].pts === rows[0].pts) return [];
+  return [rows[0].p];
 }
 
 export function Eternal({ all, todayIso, player, group }: { all: PlayerResult[] | null | 'loading'; todayIso: string; player: Player | null; group: Group }) {
   const rows = standings(group, all, todayIso);
-  const top = rows.length ? rows[0].pts : 0;
+  const kings = leaders(group, all, todayIso);
   return (
     <View style={s.card}>
       <Text style={s.h2}>Ewige Rangliste · {group.name}</Text>
@@ -147,7 +150,7 @@ export function Eternal({ all, todayIso, player, group }: { all: PlayerResult[] 
           <View style={{ flex: 1 }}>
             <View style={{ flexDirection: 'row' }}>
               <View>
-                {r.pts === top && top > 0 && <View style={{ position: 'absolute', top: -9, left: -2 }} pointerEvents="none"><Crown size={14} /></View>}
+                {kings.includes(r.p) && <View style={{ position: 'absolute', top: -9, left: -2 }} pointerEvents="none"><Crown size={14} /></View>}
                 <Text style={s.rowName}>{r.p}</Text>
               </View>
               {r.p === player && <Text style={s.rowName}> (du)</Text>}
@@ -251,7 +254,7 @@ const s = StyleSheet.create({
   card: { backgroundColor: C.card, borderRadius: R.card, padding: 18, marginBottom: 14, borderWidth: 0 },
   h2: { fontSize: 20, fontWeight: '600', color: C.ink, marginBottom: 4 },
   small: { fontSize: 13, color: C.soft, lineHeight: 18, marginTop: 6 },
-  statusRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
+  statusRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 16 },
   pill: { flex: 1, borderWidth: 1.5, borderColor: C.ink, borderRadius: R.ctl, paddingVertical: 10, alignItems: 'center' },
   pillName: { fontSize: 15, fontWeight: '600', color: C.ink },
   pillSt: { fontSize: 12, color: C.soft, marginTop: 2 },
