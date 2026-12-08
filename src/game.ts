@@ -22,6 +22,7 @@ export type Guess = {
   whoDis?: boolean; // „Who dis?" – kenne ich nicht (nur zur Statistik, zählt normal)
   leftApp?: boolean; // App während der Frage verlassen
   timedOut?: boolean;
+  lines?: { k?: 1; i: number; b: number; s?: number; w?: number }; // welche Sprüche gezeigt wurden (gegen Wiederholungen)
 };
 
 export const QUESTION_SECONDS = 15;

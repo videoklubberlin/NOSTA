@@ -12,7 +12,7 @@ import { useEditor } from './src/editor';
 import Tiebreak from './src/Tiebreak';
 import { autoPicksAsync } from './src/wikidata';
 import { pickTrivia, triviaFor, triviaText } from './src/trivia';
-import { claimText, whoDisText } from './src/claims';
+import { claimFromLines, claimText, pickLines, usageFrom, whoDisFromLines, whoDisText } from './src/claims';
 import { DayStrip, Eternal, isRevealed, leaders, standings, Stats, TipsBox, useAllResults } from './src/Social';
 import Crown from './src/Crown';
 import { KingCtx, useRoyal } from './src/king';
@@ -134,11 +134,16 @@ export default function App() {
 
   const answer = useCallback((g: Guess) => {
     const i = result.guesses.length - 1;
-    const guesses = result.guesses.slice(); guesses[i] = g;
+    // Sprüche wählen, die dieser Spieler noch am seltensten gesehen hat
+    const history = (Array.isArray(allRes) ? allRes : []).filter((r) => r.player === player && r.day !== day).flatMap((r) => r.guesses ?? []);
+    const usage = usageFrom([...history, ...result.guesses.slice(0, i)]);
+    const seed = i + today.getDate() * 3 + today.getMonth() * 31 + (player ?? '').length;
+    const withLines: Guess = g.leftApp || g.age == null ? g : { ...g, lines: pickLines(usage, seed, king, g.alive, !!g.whoDis) };
+    const guesses = result.guesses.slice(); guesses[i] = withLines;
     const points = result.points.slice(); points[i] = score(people[i], g, today);
     persist({ ...result, guesses, points, finished: i === people.length - 1 });
     setScreen('reveal');
-  }, [result, people, today, persist]);
+  }, [result, people, today, persist, allRes, player, day, king]);
 
   const next = () => {
     if (result.guesses.length >= people.length) setScreen('summary');
@@ -458,13 +463,14 @@ function Reveal({ person, guess, today, last, onNext, player, index, round }: {
   let text: ReactNode;
   if (guess.leftApp) text = <>{player} hat die App verlassen und gibt für {N} keinen Tipp ab.</>;
   else if (year == null) text = <>{player} hat bei {N} kein Alter eingegeben.</>;
+  else if (guess.lines) text = claimFromLines(player, N, <Text style={s.claimStrong}>{year}</Text>, guess.alive, guess.lines);
   else text = claimText(player, N, <Text style={s.claimStrong}>{year}</Text>, guess.alive, index + today.getDate() * 3 + today.getMonth() * 31 + player.length, king);
   return (
     <View>
       <View style={s.card}>
         <Text style={s.kicker}>{king ? 'Ins Hofprotokoll eingetragen' : 'Tipp gespeichert'}</Text>
         <Text style={s.claim}>{text}</Text>
-        {guess.whoDis && <Text style={s.claim}>{whoDisText(player, index + today.getDate() * 5 + today.getMonth() * 7 + player.length, king)}</Text>}
+        {guess.whoDis && <Text style={s.claim}>{guess.lines ? whoDisFromLines(player, guess.lines) : whoDisText(player, index + today.getDate() * 5 + today.getMonth() * 7 + player.length, king)}</Text>}
         {guess.timedOut && <Text style={s.small}>Die Zeit war abgelaufen.</Text>}
         <Text style={s.small}>{king ? 'Ob Eure Geschätztheit recht behalten, zeigt sich, sobald auch das gemeine Volk gespielt hat.' : 'Ob das stimmt, siehst du, sobald alle gespielt haben.'}</Text>
         {!!trivia && (

@@ -227,3 +227,87 @@ export function whoDisText(p: string, seed: number, king = false): string {
   if (king) return KING_WHODIS[(seed * 17 + 2) % KING_WHODIS.length];
   return WHODIS[(seed * 17 + 2) % WHODIS.length](p);
 }
+
+// ---------- Keine Wiederholungen: pro Spieler zuerst die noch nie gezeigten Sprüche ----------
+// Welche Sprüche gezeigt wurden, steht im Tipp (guess.lines) und damit in der Datenbank.
+export type Lines = { k?: 1; i: number; b: number; s?: number; w?: number };
+export type Usage = Record<string, number[]>;
+type GuessLike = { lines?: Lines; alive: boolean | null; whoDis?: boolean };
+
+const cat = {
+  intro: (k: boolean) => (k ? 'kintro' : 'intro'),
+  status: (k: boolean, alive: boolean) => (k ? (alive ? 'kalive' : 'kdead') : alive ? 'alive' : 'dead'),
+  whodis: (k: boolean) => (k ? 'kwhodis' : 'whodis'),
+};
+const SIZE: Record<string, number> = {
+  intro: INTROS.length, kintro: KING_INTROS.length, birth: BIRTHS.length,
+  alive: ALIVE.length, dead: DEAD.length, kalive: KING_ALIVE.length, kdead: KING_DEAD.length,
+  whodis: WHODIS.length, kwhodis: KING_WHODIS.length,
+};
+
+const bump = (u: Usage, c: string, i: number | undefined) => {
+  if (i == null || !(c in SIZE)) return;
+  if (!u[c]) u[c] = Array(SIZE[c]).fill(0);
+  if (i >= 0 && i < SIZE[c]) u[c][i]++;
+};
+export function usageFrom(guesses: GuessLike[]): Usage {
+  const u: Usage = {};
+  for (const g of guesses) {
+    const l = g?.lines;
+    if (!l) continue;
+    const k = !!l.k;
+    bump(u, cat.intro(k), l.i);
+    bump(u, 'birth', l.b);
+    if (g.alive != null) bump(u, cat.status(k, g.alive), l.s);
+    if (g.whoDis) bump(u, cat.whodis(k), l.w);
+  }
+  return u;
+}
+// am seltensten benutzter Spruch, bei Gleichstand per Zufallszahl
+function least(u: Usage, c: string, seed: number): number {
+  const counts = u[c] ?? Array(SIZE[c]).fill(0);
+  const min = Math.min(...counts);
+  const cand = counts.map((n, i) => (n === min ? i : -1)).filter((i) => i >= 0);
+  return cand[Math.abs(seed) % cand.length];
+}
+export function pickLines(u: Usage, seed: number, king: boolean, alive: boolean | null, whoDis: boolean): Lines {
+  const l: Lines = { i: least(u, cat.intro(king), seed * 7 + 1), b: least(u, 'birth', seed * 11 + 3) };
+  if (king) l.k = 1;
+  if (alive != null) l.s = least(u, cat.status(king, alive), seed * 13 + 5);
+  if (whoDis) l.w = least(u, cat.whodis(king), seed * 17 + 2);
+  return l;
+}
+export function claimFromLines(p: string, N: ReactNode, Y: ReactNode, alive: boolean | null, l: Lines): ReactNode {
+  const king = !!l.k;
+  const intro = king ? KING_INTROS[l.i % KING_INTROS.length] : INTROS[l.i % INTROS.length](p);
+  if (king) p = KING;
+  const b = BIRTHS[l.b % BIRTHS.length];
+  const birth = b.f(N, Y);
+  if (alive == null) return <>{intro} {birth}. Ob noch am Leben, lässt {p} offen.</>;
+  const list = king ? (alive ? KING_ALIVE : KING_DEAD) : alive ? ALIVE : DEAD;
+  const status = list[(l.s ?? 0) % list.length];
+  return b.own ? <>{intro} {birth}, und {N} {status}.</> : <>{intro} {birth} und {status}.</>;
+}
+export function whoDisFromLines(p: string, l: Lines): string {
+  return l.k ? KING_WHODIS[(l.w ?? 0) % KING_WHODIS.length] : WHODIS[(l.w ?? 0) % WHODIS.length](p);
+}
+
+// Für den Spruch-Zähler in der Redaktion: alle Sprüche als Text
+const flat = (n: ReactNode): string => {
+  if (n == null || typeof n === 'boolean') return '';
+  if (typeof n === 'string' || typeof n === 'number') return String(n);
+  if (Array.isArray(n)) return n.map(flat).join('');
+  const props = (n as { props?: { children?: ReactNode } }).props;
+  return props ? flat(props.children) : '';
+};
+export const CATALOG: { key: string; label: string; texts: string[] }[] = [
+  { key: 'intro', label: 'Einleitung', texts: INTROS.map((f) => f('X')) },
+  { key: 'birth', label: 'Geburt', texts: BIRTHS.map((b) => flat(b.f('Promi', 'Jahr'))) },
+  { key: 'alive', label: 'Lebt', texts: ALIVE },
+  { key: 'dead', label: 'Tot', texts: DEAD },
+  { key: 'whodis', label: 'Who dis', texts: WHODIS.map((f) => f('X')) },
+  { key: 'kintro', label: 'Krone: Einleitung', texts: KING_INTROS },
+  { key: 'kalive', label: 'Krone: Lebt', texts: KING_ALIVE },
+  { key: 'kdead', label: 'Krone: Tot', texts: KING_DEAD },
+  { key: 'kwhodis', label: 'Krone: Who dis', texts: KING_WHODIS },
+];

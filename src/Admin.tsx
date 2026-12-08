@@ -2,6 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { candidatesFor, dayKey, hint, isoDay, MAX_PICK, Person, ROUND_SIZE } from './game';
+import LineCounter from './LineCounter';
 import { byRank, liveCandidates, loadViews, type Views } from './wikidata';
 import { GroupId, GROUPS } from './players';
 import { backendAvailable, loadSelection, saveSelection, Selection } from './backend';
@@ -218,6 +219,7 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
         )}
         {visible.length === 0 && <Text style={s.small}>Keine Treffer.</Text>}
       </View>
+      {allowed === 'all' && <LineCounter />}
     </View>
   );
 }
