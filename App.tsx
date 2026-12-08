@@ -13,7 +13,7 @@ import Tiebreak from './src/Tiebreak';
 import { autoPicksAsync } from './src/wikidata';
 import { pickTrivia, triviaFor, triviaText } from './src/trivia';
 import { claimText, whoDisText } from './src/claims';
-import { Eternal, isRevealed, TipsBox, useAllResults } from './src/Social';
+import { DayStrip, Eternal, isRevealed, Stats, TipsBox, useAllResults } from './src/Social';
 import { checkGroupPassword, checkPassword, Group, GroupId, GROUPS, groupsOf, loadGroup, loadPlayer, Player, saveGroup, savePlayer } from './src/players';
 import Admin from './src/Admin';
 import Candles from './src/Candles';
@@ -173,14 +173,16 @@ export default function App() {
 function HomeBoards({ today, player, group }: { today: Date; player: Player; group: Group }) {
   const all = useAllResults(group.id);
   const todayIso = isoDay(today);
-  const y = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1, 12);
-  const yIso = isoDay(y);
-  const hasYesterday = Array.isArray(all) && all.some((r) => r.day === yIso);
+  const [sel, setSel] = useState(todayIso);
+  const days = [todayIso, ...Array.from(new Set((Array.isArray(all) ? all : []).map((r) => r.day))).filter((d) => d < todayIso).sort().reverse()];
+  const dt = new Date(sel + 'T12:00:00');
+  const title = sel === todayIso ? 'Die Tipps von heute' : `Die Tipps vom ${dt.getDate()}.${dt.getMonth() + 1}.`;
   return (
     <View>
-      <TipsBox day={todayIso} title="Die Tipps von heute" todayIso={todayIso} all={all} player={player} group={group} />
-      {hasYesterday && <TipsBox day={yIso} title="Die Tipps von gestern" todayIso={todayIso} all={all} player={player} group={group} />}
+      <DayStrip days={days} value={sel} onChange={setSel} todayIso={todayIso} />
+      <TipsBox day={sel} title={title} todayIso={todayIso} all={all} player={player} group={group} />
       <Eternal all={all} todayIso={todayIso} player={player} group={group} />
+      <Stats all={all} todayIso={todayIso} group={group} />
     </View>
   );
 }

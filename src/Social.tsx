@@ -1,7 +1,7 @@
 // Tipp-Kasten (was haben die anderen getippt?) und ewige Rangliste.
 // Aufgedeckt wird ein Tag erst, wenn alle der Gruppe fertig sind oder der Tag (Berliner Zeit) vorbei ist.
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { loadAllResults, PlayerResult } from './backend';
 import type { Guess } from './game';
 import { Group, Player } from './players';
@@ -142,7 +142,79 @@ export function Eternal({ all, todayIso, player, group }: { all: PlayerResult[] 
   );
 }
 
+// Statistik (als Gag): nur aufgedeckte Runden, damit nichts verraten wird
+export function Stats({ all, todayIso, group }: { all: PlayerResult[] | null | 'loading'; todayIso: string; group: Group }) {
+  if (!Array.isArray(all)) return null;
+  const rev = all.filter((r) => isRevealed(r.day, todayIso, all, group.members));
+  let n = 0, off = 0;
+  const cnt: Record<number, number> = { 4: 0, 2: 0, 1: 0, 0: 0 };
+  const per: Record<string, number> = Object.fromEntries(group.members.map((p) => [p, 0]));
+  for (const r of rev) {
+    (r.guesses ?? []).forEach((g, i) => {
+      const person = r.people?.[i];
+      if (!person || !g || g.leftApp || g.age == null) return;
+      const d = Math.abs(g.age - ageOn(person.birth, r.day));
+      n++; off += d;
+      if (r.player in per) per[r.player] += d;
+      const pt = Number(r.points?.[i] ?? 0);
+      cnt[pt] = (cnt[pt] ?? 0) + 1;
+    });
+  }
+  if (!n) return null;
+  const f = (x: number) => x.toLocaleString('de-DE');
+  const worst = Object.entries(per).sort((a, b) => b[1] - a[1]);
+  return (
+    <View style={s.card}>
+      <Text style={s.h2}>Statistik des Grauens</Text>
+      <Text style={s.statBig}>{f(n)} Geburtstage geschätzt</Text>
+      <Text style={s.statBig}>{f(off)} Jahre daneben</Text>
+      <Text style={s.small}>Im Schnitt {(off / n).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Jahre pro Tipp.</Text>
+      <View style={s.totals}>
+        {[4, 2, 1, 0].map((pt) => (
+          <View key={pt} style={[s.totalBox, { borderColor: ptsColor(pt) }]}>
+            <Text style={[s.totalName, { color: ptsColor(pt) }]}>{pt} {pt === 1 ? 'Punkt' : 'Punkte'}</Text>
+            <Text style={s.totalNum}>{f(cnt[pt] ?? 0)}×</Text>
+          </View>
+        ))}
+      </View>
+      {worst.map(([p, y], i) => (
+        <View key={p} style={[s.row, i > 0 && s.line]}>
+          <Text style={[s.rowName, { flex: 1 }]}>{p} hat sich bereits verschätzt um</Text>
+          <Text style={s.rowPts}>{f(y)} J.</Text>
+        </View>
+      ))}
+    </View>
+  );
+}
+
+// Tagesleiste für die Startseite: heute und alle Tage mit Runden, zum Zurückblättern
+export function DayStrip({ days, value, onChange, todayIso }: { days: string[]; value: string; onChange: (d: string) => void; todayIso: string }) {
+  if (days.length < 2) return null;
+  const WD = ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa'];
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.days}>
+      {days.map((d) => {
+        const on = d === value;
+        const dt = new Date(d + 'T12:00:00');
+        return (
+          <Pressable key={d} onPress={() => onChange(d)} style={[s.day, on && s.dayOn]}>
+            <Text style={[s.dayWd, on && s.dayTxtOn]}>{d === todayIso ? 'Heute' : WD[dt.getDay()]}</Text>
+            <Text style={[s.dayNum, on && s.dayTxtOn]}>{dt.getDate()}.{dt.getMonth() + 1}.</Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
 const s = StyleSheet.create({
+  statBig: { fontSize: 22, fontWeight: '600', color: C.ink, marginTop: 6 },
+  days: { gap: 8, paddingBottom: 12 },
+  day: { width: 64, paddingVertical: 8, borderRadius: R.key, backgroundColor: C.card, alignItems: 'center' },
+  dayOn: { backgroundColor: C.ink },
+  dayWd: { fontSize: 12, color: C.soft, fontWeight: '600' },
+  dayNum: { fontSize: 16, color: C.ink, fontWeight: '600' },
+  dayTxtOn: { color: '#fff' },
   card: { backgroundColor: C.card, borderRadius: R.card, padding: 18, marginBottom: 14, borderWidth: 0 },
   h2: { fontSize: 20, fontWeight: '600', color: C.ink, marginBottom: 4 },
   small: { fontSize: 13, color: C.soft, lineHeight: 18, marginTop: 6 },
