@@ -140,7 +140,8 @@ export function berlinToday(): Date {
 
 // Hochrechnung: Wie viele Menschen weltweit haben heute Geburtstag?
 // Weltbevölkerung (UN-Schätzung, Mitte 2026 rund 8,30 Mrd., Wachstum rund 0,85 % pro Jahr) geteilt durch 365,2425,
-// gewichtet mit echter Geburtenstatistik (USA 2000–2014, Social Security, Mittel je Kalendertag). Am 29.2. nur ein Viertel.
+// gewichtet mit echter Geburtenstatistik (USA 2000–2014, Social Security, Mittel je Kalendertag), Ausschläge halbiert,
+// weil die starken Feiertagsdellen von geplanten Geburten in reichen Ländern kommen. Am 29.2. nur ein Viertel.
 import factors from './data/birthday-factors.json';
 export function birthdayEstimate(d: Date): number {
   const years = (d.getTime() - Date.UTC(2026, 6, 1)) / (365.2425 * 86400000);

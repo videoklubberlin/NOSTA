@@ -368,7 +368,7 @@ function Home({ today, group, count, answered, onStart, onAdmin, adminNote, ties
       <View style={s.card}>
         <Text style={s.kicker}>{dateText} · Edition Deutschland · {group.name}</Text>
         <Text style={s.h1}>{`${total.toLocaleString('de-DE')} Menschen haben heute Geburtstag.`}</Text>
-        <Text style={[s.small, { marginTop: 2, marginBottom: 2 }]}>{king ? '(Hochrechnung der königlichen Statistiker aus Weltbevölkerung und Geburtstagsverteilung)' : '(Hochrechnung aus Weltbevölkerung und Geburtstagsverteilung)'}</Text>
+        <Text style={[s.small, { marginTop: 2, marginBottom: 2 }]}>{king ? '(Hochrechnung der königlichen Statistiker aus Weltbevölkerung und US-Geburtenstatistik)' : '(Hochrechnung aus Weltbevölkerung und US-Geburtenstatistik)'}</Text>
         {count > 0
           ? <Text style={s.picked}>{king ? `Zur Audienz ${count === 1 ? 'wurde 1 Untertan' : `wurden ${count} Untertanen`} vorgeladen.` : `Für das Quiz ${count === 1 ? 'wurde 1 Person' : `wurden ${count} Leute`} ausgewählt.`}</Text>
           : <Text style={s.picked}>{king ? 'Der Hofstaat wählt die Geburtstagskinder für heute noch aus.' : 'Die Redaktion wählt die Geburtstagskinder für heute noch aus.'}</Text>}
