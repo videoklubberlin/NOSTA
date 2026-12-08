@@ -133,12 +133,11 @@ export function Eternal({ all, todayIso, player, group }: { all: PlayerResult[] 
           <Text style={s.rank}>{i + 1}</Text>
           <View style={{ flex: 1 }}>
             <Text style={s.rowName}>{r.p}{r.p === player ? ' (du)' : ''}</Text>
-            <Text style={s.rowSub}>{group.start[r.p] ? `Season Zero ${group.start[r.p]}` : 'Start 0'}{r.days ? ` + ${r.days} ${r.days === 1 ? 'Runde' : 'Runden'} in der App` : ''}</Text>
+            <Text style={s.rowSub}>{group.start[r.p] ? `Jahr 1: ${group.start[r.p]}` : 'Start 0'}{r.days ? ` + ${r.days} ${r.days === 1 ? 'Runde' : 'Runden'} in der App` : ''}</Text>
           </View>
           <Text style={s.rowPts}>{r.pts}</Text>
         </View>
       ))}
-      <Text style={s.small}>Ein Tag zählt, sobald er aufgedeckt ist.</Text>
     </View>
   );
 }
