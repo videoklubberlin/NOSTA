@@ -205,9 +205,9 @@ function Login({ onLogin }: { onLogin: (p: Player, pw: string, g: GroupId) => vo
         </View>
         {g && !gateOk && (
           <>
-            <Text style={s.ageLabelLeft}>Passwort der Gruppe</Text>
+            <Text style={s.ageLabelLeft}>Pedo mellon a minno.</Text>
             <TextInput value={gatePw} onChangeText={(t) => { setGatePw(t); setErr(''); }} secureTextEntry autoCapitalize="none" autoCorrect={false}
-              placeholder="Gruppen-Passwort" placeholderTextColor={C.soft} style={s.input} onSubmitEditing={openGate} />
+              placeholder="Passwort" placeholderTextColor={C.soft} style={s.input} onSubmitEditing={openGate} />
             {!!err && <Text style={[s.small, { color: C.flame }]}>{err}</Text>}
             <Btn label="Weiter" onPress={openGate} disabled={!gatePw} />
           </>
