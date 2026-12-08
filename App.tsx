@@ -553,12 +553,6 @@ function Summary({ people, result, today, onReset, player, group, extra, onLogou
       <TipsBox day={result.day} title={king ? 'Die Urteile des Tages' : 'Die Tipps von heute'} todayIso={todayIso} all={all} player={player} group={group} />
       <Eternal all={all} todayIso={todayIso} player={player} group={group} />
       <Text style={[s.small, { textAlign: 'center' }]}>{king ? 'Morgen werden neue Untertanen vorgeführt.' : 'Morgen gibt es neue Geburtstagskinder.'}</Text>
-      {/* Nur im Prototyp: erlaubt erneutes Testen. In der echten App gibt es einen Versuch pro Tag. */}
-      {player === 'Robin' && (
-        <Pressable onPress={onReset} style={s.whoDis}>
-          <Text style={s.resetTxt}>Testmodus: Runde zurücksetzen (löscht dein heutiges Ergebnis)</Text>
-        </Pressable>
-      )}
     </View>
   );
 }
