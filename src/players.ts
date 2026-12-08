@@ -3,8 +3,8 @@
 // Mit Supabase kommen später echte Konten.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export type Player = 'Robin' | 'Nik' | 'Flo' | 'Lukas' | 'Sabrina' | 'Nele';
-export const PLAYERS: Player[] = ['Robin', 'Nik', 'Flo', 'Lukas', 'Sabrina', 'Nele'];
+export type Player = 'Robin' | 'Nik' | 'Flo' | 'Lukas' | 'Sabrina' | 'Nele' | 'Niklas' | 'Theresa';
+export const PLAYERS: Player[] = ['Robin', 'Nik', 'Flo', 'Lukas', 'Sabrina', 'Nele', 'Niklas', 'Theresa'];
 
 // Kleiner Hash, damit die Passwörter nicht im Klartext im Code stehen
 export function hash(s: string) {
@@ -23,6 +23,8 @@ const PASSWORDS: Record<Player, string[]> = {
   Lukas: ['sj6utu'], // neunundzwanzig
   Sabrina: ['26i5vg'], // achtundzwanzig
   Nele: ['1dzwuly', 'pxf31e'], // vierunddreißig (auch ohne zweites d)
+  Niklas: ['1dzwuly', 'pxf31e'],
+  Theresa: ['1dzwuly', 'pxf31e'],
 };
 
 export function checkPassword(p: Player, pw: string) {
@@ -46,12 +48,14 @@ export async function savePlayer(p: Player | null, pw = '') {
 }
 
 // Gruppen: jede mit eigenen Tipps, eigener ewiger Rangliste, eigener Redaktion
-export type GroupId = 'mellon' | 'lusanero';
+export type GroupId = 'mellon' | 'lusanero' | 'nitene';
 export type Group = { id: GroupId; name: string; members: Player[]; start: Partial<Record<Player, number>>; from: string; gate?: string };
 export const GROUPS: Record<GroupId, Group> = {
   // Season Zero: Punktestand aus der Zeit vor der App. Der 8.12.2026 wurde noch klassisch gespielt.
   // gate: Hash des Gruppen-Passworts („freund“)
-  lusanero: { id: 'lusanero', name: 'LUSANERO', members: ['Lukas', 'Sabrina', 'Nele'], start: {}, from: '2026-12-08' },
+  // interne Kennung bleibt „lusanero“, damit gespeicherte Ergebnisse erhalten bleiben
+  lusanero: { id: 'lusanero', name: 'LUSANE', members: ['Lukas', 'Sabrina', 'Nele'], start: {}, from: '2026-12-08' },
+  nitene: { id: 'nitene', name: 'NITENE', members: ['Niklas', 'Theresa', 'Nele'], start: {}, from: '2026-12-08' },
   mellon: { id: 'mellon', name: 'MELLON 2000', members: ['Robin', 'Nik', 'Flo'], start: { Flo: 99, Robin: 98, Nik: 97 }, from: '2026-12-09', gate: 'w8gae9' },
 };
 export const checkGroupPassword = (g: GroupId, pw: string) => !GROUPS[g].gate || hash(normalize(pw)) === GROUPS[g].gate;
