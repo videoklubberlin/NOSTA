@@ -240,12 +240,12 @@ function Home({ today, group, count, answered, onStart, onAdmin, adminLabel, tie
   return (
     <View>
       <View style={s.userBar}>
-        <Text style={s.userTxt}>Hallo {player} <Text style={s.userGroup}>· {group.name}</Text></Text>
+        <Text style={s.userTxt}>Hallo {player}</Text>
         <Pressable onPress={onLogout}><Text style={s.userLink}>Abmelden</Text></Pressable>
       </View>
       <Logo />
       <View style={s.card}>
-        <Text style={s.kicker}>{dateText} · Edition Deutschland</Text>
+        <Text style={s.kicker}>{dateText} · Edition Deutschland · {group.name}</Text>
         <Text style={s.h1}>{`${total.toLocaleString('de-DE')} Menschen haben heute Geburtstag.`}</Text>
         <Text style={s.picked}>Für das Quiz {count === 1 ? 'wurde 1 Person' : `wurden ${count} Leute`} ausgewählt.</Text>
         <Text style={[s.small, { marginTop: 0, marginBottom: 6 }]}>Hochrechnung aus Weltbevölkerung und Geburtstagsverteilung.</Text>
