@@ -13,9 +13,8 @@ const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'A
 type Status = 'loading' | 'auto' | 'saved' | 'dirty' | 'saving' | 'error' | 'offline';
 
 export default function Admin({ today, group = 'mellon', onClose, allowed = 'all' }: { today: Date; group?: GroupId; onClose: () => void; allowed?: Date[] | 'all' }) {
-  const days = useMemo(() => allowed === 'all'
-    ? Array.from({ length: 42 }, (_, i) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + i))
-    : allowed, [today, allowed]);
+  // Nur der aktuelle Tag (Admin) bzw. der Tag, den der Gewinner bestimmen darf. Andere Tage gibt es auf Zuruf.
+  const days = useMemo(() => (allowed === 'all' ? [today] : allowed), [today, allowed]);
   const [day, setDay] = useState(days[0]);
   const key = dayKey(day);
   const [ids, setIds] = useState<string[]>([]);
@@ -114,7 +113,7 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
         <Pressable onPress={onClose} style={s.ghostBtn}><Text style={s.ghostTxt}>Zum Spiel</Text></Pressable>
       </View>
 
-      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.days}>
+      {days.length > 1 && <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.days}>
         {days.map((d) => {
           const on = dayKey(d) === key;
           return (
@@ -124,7 +123,7 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
             </Pressable>
           );
         })}
-      </ScrollView>
+      </ScrollView>}
 
       <View style={s.card}>
         <Text style={s.kicker}>{WD[day.getDay()]}, {day.getDate()}. {MONTHS[day.getMonth()]}</Text>
