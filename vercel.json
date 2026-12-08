@@ -1,5 +1,8 @@
 {
   "buildCommand": "npx expo export --platform web",
   "outputDirectory": "dist",
-  "framework": null
+  "framework": null,
+  "rewrites": [
+    { "source": "/:group(lusane|lusanero|nitene|mellon)", "destination": "/index.html" }
+  ]
 }

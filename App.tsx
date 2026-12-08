@@ -25,6 +25,13 @@ const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'A
 
 type Screen = 'loading' | 'login' | 'home' | 'question' | 'reveal' | 'summary' | 'admin';
 
+// Eigener Link pro Gruppe: /lusane, /nitene, /mellon
+const LINK_GROUPS: Record<string, GroupId> = { lusane: 'lusanero', lusanero: 'lusanero', nitene: 'nitene', mellon: 'mellon' };
+const linkGroup = (): GroupId | null => {
+  if (typeof window === 'undefined' || !window.location) return null;
+  const seg = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
+  return LINK_GROUPS[seg] ?? null;
+};
 const wantsAdmin = () => typeof window !== 'undefined' && window.location?.hash === '#admin';
 
 export default function App() {
@@ -175,8 +182,9 @@ function Logo({ claim = true }: { claim?: boolean }) {
 }
 
 function Login({ onLogin }: { onLogin: (p: Player, pw: string, g: GroupId) => void }) {
-  const [g, setG] = useState<GroupId | null>(null);
-  const [gateOk, setGateOk] = useState(false);
+  const fixed = linkGroup();
+  const [g, setG] = useState<GroupId | null>(fixed);
+  const [gateOk, setGateOk] = useState(fixed ? !GROUPS[fixed].gate : false);
   const [gatePw, setGatePw] = useState('');
   const [who, setWho] = useState<Player | null>(null);
   const [pw, setPw] = useState('');
@@ -195,9 +203,9 @@ function Login({ onLogin }: { onLogin: (p: Player, pw: string, g: GroupId) => vo
     <View>
       <Logo />
       <View style={s.card}>
-        <Text style={s.h1}>Welche Gruppe?</Text>
+        <Text style={s.h1}>{fixed ? GROUPS[fixed].name : 'Welche Gruppe?'}</Text>
         <View style={s.groupBar}>
-          {(Object.keys(GROUPS) as GroupId[]).map((id) => (
+          {(Object.keys(GROUPS) as GroupId[]).filter((id) => !fixed).map((id) => (
             <Pressable key={id} onPress={() => pick(id)} style={[s.groupBtn, s.groupBtnBig, g === id && s.groupBtnOn]}>
               <Text style={[s.groupTxt, g === id && { color: '#fff' }]}>{GROUPS[id].name}</Text>
             </Pressable>
