@@ -64,7 +64,7 @@ export function TipsBox({ day, title, todayIso, all, player, group }: {
               const r = byP(p);
               const st = r?.finished ? 'fertig' : r ? 'spielt' : 'offen';
               return (
-                <View key={p} style={[s.pill, r?.finished && (kings.includes(p) ? { backgroundColor: C.gold, borderColor: C.gold } : { backgroundColor: C.ink, borderColor: C.ink })]}>
+                <View key={p} style={[s.pill, kings.includes(p) && { borderColor: C.gold, backgroundColor: 'rgba(232,163,23,0.18)' }, r?.finished && (kings.includes(p) ? { backgroundColor: C.gold, borderColor: C.gold } : { backgroundColor: C.ink, borderColor: C.ink })]}>
                   {kings.includes(p) && <View style={{ position: 'absolute', top: -13, left: 0, right: 0, alignItems: 'center' }} pointerEvents="none"><Crown size={16} /></View>}
                   <Text style={[s.pillName, r?.finished && { color: kings.includes(p) ? C.ink : '#fff' }]}>{p}</Text>
                   <Text style={[s.pillSt, r?.finished && { color: kings.includes(p) ? C.ink : '#fff' }]}>{st}</Text>
