@@ -48,6 +48,7 @@ export function TipsBox({ day, title, todayIso, all, player, group }: {
   const byP = (p: Player) => rs.find((r) => r.player === p);
   const revealed = isRevealed(day, todayIso, all, PLAYERS);
   const mine = player ? byP(player) : undefined;
+  const iDone = !!mine?.finished; // wer selbst fertig ist, darf die Tipps der anderen sehen (echte Alter erst, wenn alle durch sind)
   const people = (revealed ? rs.find((r) => r.people?.length)?.people : mine?.people) ?? [];
   // Spalten: ich zuerst, dann die anderen
   const cols = [...PLAYERS].sort((a, b) => (a === player ? -1 : b === player ? 1 : 0));
@@ -90,7 +91,7 @@ export function TipsBox({ day, title, todayIso, all, player, group }: {
                 const j = r?.people?.length ? r.people.findIndex((x) => x.id === pp.id) : i;
                 const g = r && j >= 0 ? r.guesses?.[j] : undefined;
                 const pts = r && j >= 0 ? r.points?.[j] : undefined;
-                if (!revealed && !own) {
+                if (!revealed && !own && !iDone) {
                   return <View key={p} style={s.mxCellWrap}><Text style={[s.mxCell, { color: C.soft }]}>{g ? '✓' : '·'}</Text></View>;
                 }
                 const colored = revealed && !!r && j >= 0;
@@ -110,7 +111,7 @@ export function TipsBox({ day, title, todayIso, all, player, group }: {
             </View>
           )}
           <Text style={s.small}>
-            {revealed ? 'Grün 4 Punkte · Blau 2 · Gelb 1 · Schwarz 0. † = verstorben, * = Who dis?' : (king ? 'Die Urteile Eurer Geschätztheit. ✓ = das Volk hat schon getippt.' : 'Deine Tipps. ✓ = die anderen haben schon getippt.') + ' † = verstorben, * = Who dis?'}
+            {revealed ? 'Grün 4 Punkte · Blau 2 · Gelb 1 · Schwarz 0. † = verstorben, * = Who dis?' : iDone ? (king ? 'Eure Geschätztheit sind fertig und dürfen die Urteile des Volkes einsehen. Wahre Alter und Punkte folgen, sobald alle gespielt haben.' : 'Du bist fertig, also siehst du die Tipps der anderen. Echte Alter und Punkte kommen, sobald alle gespielt haben.') + ' – = noch nicht getippt, † = verstorben, * = Who dis?' : (king ? 'Die Urteile Eurer Geschätztheit. ✓ = das Volk hat schon getippt.' : 'Deine Tipps. ✓ = die anderen haben schon getippt.') + ' † = verstorben, * = Who dis?'}
           </Text>
         </View>
       )}
