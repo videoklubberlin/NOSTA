@@ -4,7 +4,7 @@ import {
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import {
-  ageAtDeath, ageToday, berlinToday, birthdayEstimate, dayKey, fmtDate, Guess, hint, isoDay, Person, QUESTION_SECONDS, roundFor, score,
+  ageAtDeath, ageToday, berlinToday, birthdayEstimate, dayKey, fmtDate, Guess, hint, isoDay, Person, roundFor, score,
 } from './src/game';
 import { DayResult, loadDay, saveDay } from './src/storage';
 import { canEdit, deleteMyResult, inArtifact, loadSelection, saveResult } from './src/backend';
@@ -275,7 +275,7 @@ function Home({ today, group, count, answered, onStart, onAdmin, adminLabel, tie
           ? <Text style={s.picked}>Für das Quiz {count === 1 ? 'wurde 1 Person' : `wurden ${count} Leute`} ausgewählt.</Text>
           : <Text style={s.picked}>Die Redaktion wählt die Geburtstagskinder für heute noch aus.</Text>}
         <Text style={[s.small, { marginTop: 0, marginBottom: 6 }]}>Hochrechnung aus Weltbevölkerung und Geburtstagsverteilung.</Text>
-        <Text style={s.body}>Wie alt werden sie heute, und leben sie noch? Du hast 15 Sekunden pro Person und nur einen Versuch.</Text>
+        <Text style={s.body}>Wie alt werden sie heute, und leben sie noch? Lass dir so viel Zeit, wie du willst, aber du hast nur einen Versuch.</Text>
         <View style={s.rules}>
           {[
             ['4', 'Alter exakt'], ['2', '1 Jahr daneben'], ['1', '2 bis 3 Jahre daneben'], ['0', 'sonst, oder falscher Lebensstatus'],
@@ -306,8 +306,6 @@ function Question({ person, n, total, onAnswer, showDesc = true }: { person: Per
   const [digits, setDigits] = useState('');
   const [alive, setAlive] = useState<boolean | null>(true); // ohne Haken = lebt
   const [whoDis, setWhoDis] = useState(false);
-  const [left, setLeft] = useState(QUESTION_SECONDS);
-  const started = useRef(Date.now());
   const done = useRef(false);
   const state = useRef({ digits, alive, whoDis });
   state.current = { digits, alive, whoDis };
@@ -320,15 +318,10 @@ function Question({ person, n, total, onAnswer, showDesc = true }: { person: Per
   }, [onAnswer]);
 
   useEffect(() => {
-    const t = setInterval(() => {
-      const rest = QUESTION_SECONDS - (Date.now() - started.current) / 1000;
-      setLeft(Math.max(0, rest));
-      if (rest <= 0) submit({ timedOut: true });
-    }, 100);
     const sub = AppState.addEventListener('change', (st) => {
       if (st === 'background') submit({ leftApp: true });
     });
-    return () => { clearInterval(t); sub.remove(); };
+    return () => { sub.remove(); };
   }, [submit]);
 
   const press = (k: string) => {
@@ -336,17 +329,15 @@ function Question({ person, n, total, onAnswer, showDesc = true }: { person: Per
     else setDigits((d) => (d.length >= 3 ? d : (d + k).replace(/^0+(?=\d)/, '')));
   };
   const ready = digits !== '';
-  const pct = left / QUESTION_SECONDS;
   const h = showDesc ? hint(person.desc) : '';
 
   return (
     <View>
       <View style={s.qHead}>
         <Text style={s.kicker}>Person {n} von {total}</Text>
-        <Text style={[s.timerNum, left < 5 && { color: C.flame }]}>{Math.ceil(left)}</Text>
       </View>
       <View style={s.timerTrack}>
-        <View style={[s.timerFill, { width: `${pct * 100}%`, backgroundColor: left < 5 ? C.flame : C.ink }]} />
+        <View style={[s.timerFill, { width: `${(n - 1) / total * 100}%`, backgroundColor: C.ink }]} />
       </View>
       <View style={s.card}>
         <Text style={s.name}>{person.name}</Text>
