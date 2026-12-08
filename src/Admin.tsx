@@ -26,6 +26,8 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
   const [showForm, setShowForm] = useState(false);
   const [live, setLive] = useState<Person[] | 'loading'>('loading');
   const [limit, setLimit] = useState(60);
+  const showDesc = !GROUPS[group].hideDesc;
+  const meta = (p: Person) => (showDesc ? hint(p.desc) || '–' : p.german ? 'DE' : 'International');
 
   useEffect(() => {
     let alive = true;
@@ -59,7 +61,7 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
   const selected = ids.map(byId).filter((p): p is Person => !!p);
 
   const visible = all.filter((p) => {
-    if (query && !`${p.name} ${p.desc}`.toLowerCase().includes(query.toLowerCase())) return false;
+    if (query && !`${p.name} ${showDesc ? p.desc : ''}`.toLowerCase().includes(query.toLowerCase())) return false;
     if (filter === 'de') return p.german;
     if (filter === 'int') return !p.german;
     return true;
@@ -128,7 +130,7 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
             <Text style={s.selNum}>{i + 1}</Text>
             <View style={{ flex: 1 }}>
               <Text style={s.name}>{p.name}</Text>
-              <Text style={s.meta} numberOfLines={1}>{hint(p.desc) || '–'}{p.german ? ' · DE' : ''}</Text>
+              <Text style={s.meta} numberOfLines={1}>{meta(p)}{showDesc && p.german ? ' · DE' : ''}</Text>
             </View>
             <Pressable onPress={() => move(i, -1)} style={s.iconBtn} accessibilityLabel="Nach oben"><Text style={s.icon}>↑</Text></Pressable>
             <Pressable onPress={() => move(i, 1)} style={s.iconBtn} accessibilityLabel="Nach unten"><Text style={s.icon}>↓</Text></Pressable>
@@ -158,7 +160,7 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
         {Array.isArray(live) && live.length === 0 && (
           <Text style={s.note}>Wikidata ist gerade nicht erreichbar, daher siehst du nur die Vorschläge. Fehlende Personen kannst du mit „+ Person“ selbst eintragen.</Text>
         )}
-        <TextInput value={query} onChangeText={setQuery} placeholder="Name oder Beruf suchen" placeholderTextColor={C.soft} style={s.input} />
+        <TextInput value={query} onChangeText={setQuery} placeholder={showDesc ? "Name oder Beruf suchen" : "Name suchen"} placeholderTextColor={C.soft} style={s.input} />
         <View style={s.filters}>
           {([['alle', 'Alle'], ['de', 'Deutsch'], ['int', 'International']] as const).map(([k, l]) => (
             <Pressable key={k} onPress={() => setFilter(k)} style={[s.chip, filter === k && s.chipOn]}>
@@ -174,9 +176,9 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
               <View style={[s.check, on && s.checkOn]}>{on && <Text style={s.checkMark}>✓</Text>}</View>
               <View style={{ flex: 1 }}>
                 <Text style={s.name}>{p.name}</Text>
-                <Text style={s.meta} numberOfLines={1}>{hint(p.desc) || '–'}</Text>
+                <Text style={s.meta} numberOfLines={1}>{meta(p)}</Text>
               </View>
-              {p.german && <Text style={s.meta}>DE</Text>}
+              {showDesc && p.german && <Text style={s.meta}>DE</Text>}
             </Pressable>
           );
         })}
