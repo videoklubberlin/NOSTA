@@ -16,6 +16,7 @@ import Admin from './src/Admin';
 import Candles from './src/Candles';
 import Backdrop from './src/Backdrop';
 import Intro, { shouldShowIntro } from './src/Intro';
+import { verdict } from './src/verdicts';
 import { C, ptsColor, R } from './src/theme';
 
 
@@ -401,8 +402,7 @@ function Summary({ people, result, today, onReset, player, group, extra }: { peo
       } else await Share.share({ message: shareText });
     } catch {}
   };
-  const q = max ? total / max : 0;
-  const verdict = q >= 0.75 ? 'Altersorakel.' : q >= 0.5 ? 'Solide geschätzt.' : q >= 0.25 ? 'Halbwissen mit Ansage.' : 'Die Hall of Shame wartet.';
+  const verdictText = verdict(total, max, `${result.day}:${player ?? ''}`);
   return (
     <View>
       <Logo />
@@ -410,7 +410,7 @@ function Summary({ people, result, today, onReset, player, group, extra }: { peo
         <View style={s.card}>
           <Text style={s.kicker}>Dein Ergebnis heute</Text>
           <Text style={s.totalNum}>{total}<Text style={s.totalMax}> / {max}</Text></Text>
-          <Text style={s.h2}>{verdict}</Text>
+          <Text style={s.h2}>{verdictText}</Text>
           <Text style={s.squares}>{squares}</Text>
           <Btn label={copied ? 'Kopiert!' : 'Ergebnis teilen'} onPress={share} />
         </View>
