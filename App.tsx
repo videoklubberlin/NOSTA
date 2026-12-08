@@ -12,6 +12,7 @@ import { useEditor } from './src/editor';
 import Tiebreak from './src/Tiebreak';
 import { autoPicksAsync } from './src/wikidata';
 import { pickTrivia, triviaFor, triviaText } from './src/trivia';
+import { claimText } from './src/claims';
 import { Eternal, isRevealed, TipsBox, useAllResults } from './src/Social';
 import { checkGroupPassword, checkPassword, Group, GroupId, GROUPS, groupsOf, loadGroup, loadPlayer, Player, saveGroup, savePlayer } from './src/players';
 import Admin from './src/Admin';
@@ -369,29 +370,6 @@ function guessText(g?: Guess) {
 }
 
 // Nach jeder Frage: nur die Behauptung (in wechselnden Worten), dazu ein Trivia vom Tag. Aufgelöst wird, wenn alle gespielt haben.
-const gen = (n: string) => (/[sßxz]$/.test(n) ? `${n}'` : `${n}s`);
-function claimText(p: string, N: ReactNode, Y: ReactNode, alive: boolean | null, v: number): ReactNode {
-  if (alive == null) return <>{p} behauptet, dass {N} im Jahr {Y} geboren wurde. Ob noch am Leben: keine Angabe.</>;
-  const live = [
-    <>{p} behauptet, dass {N} im Jahr {Y} geboren wurde und noch am Leben ist.</>,
-    <>Laut {p} kam {N} {Y} zur Welt und weilt noch unter uns.</>,
-    <>{p} legt sich fest: {N}, Jahrgang {Y}, lebt.</>,
-    <>{p} ist sich sicher: {N} wurde {Y} geboren und ist quicklebendig.</>,
-    <>Nach {gen(p)} Rechnung ist {N} Jahrgang {Y} und noch am Leben.</>,
-    <>{p} tippt: {N} erblickte {Y} das Licht der Welt und ist noch da.</>,
-  ];
-  const dead = [
-    <>{p} behauptet, dass {N} im Jahr {Y} geboren wurde und bereits verstorben ist.</>,
-    <>Laut {p} kam {N} {Y} zur Welt und ist inzwischen verstorben.</>,
-    <>{p} legt sich fest: {N}, Jahrgang {Y}, ist nicht mehr unter uns.</>,
-    <>{p} ist sich sicher: {N} wurde {Y} geboren und hat das Zeitliche gesegnet.</>,
-    <>Nach {gen(p)} Rechnung ist {N} Jahrgang {Y} und bereits gestorben.</>,
-    <>{p} tippt: {N} erblickte {Y} das Licht der Welt und ist schon von uns gegangen.</>,
-  ];
-  const list = alive ? live : dead;
-  return list[v % list.length];
-}
-
 function Reveal({ person, guess, today, last, onNext, player, index, round }: {
   person: Person; guess: Guess; today: Date; last: boolean; onNext: () => void; player: string; index: number; round: Person[];
 }) {
@@ -409,7 +387,7 @@ function Reveal({ person, guess, today, last, onNext, player, index, round }: {
   let text: ReactNode;
   if (guess.leftApp) text = <>{player} hat die App verlassen und gibt für {N} keinen Tipp ab.</>;
   else if (year == null) text = <>{player} hat bei {N} kein Alter eingegeben.</>;
-  else text = claimText(player, N, <Text style={s.claimStrong}>{year}</Text>, guess.alive, index + today.getDate());
+  else text = claimText(player, N, <Text style={s.claimStrong}>{year}</Text>, guess.alive, index + today.getDate() * 3 + today.getMonth() * 31 + player.length);
   return (
     <View>
       <View style={s.card}>
