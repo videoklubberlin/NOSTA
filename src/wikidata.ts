@@ -54,23 +54,39 @@ async function fetchDay(key: string): Promise<Person[]> {
     .map(({ p }) => p);
 }
 
-// Aufrufe des deutschen Wikipedia-Artikels in den letzten 10 Jahren = wie bekannt jemand in Deutschland ist
-async function addViews(list: Person[], today = new Date()): Promise<void> {
+// Aufrufe des deutschen Wikipedia-Artikels in den letzten 10 Jahren = wie bekannt jemand in Deutschland ist.
+// Wikipedia erlaubt nur wenige Abrufe gleichzeitig, daher 6 parallel mit Wiederholung; Ergebnis pro Tag zwischengespeichert.
+export type Views = Record<string, number>;
+const VCACHE = (key: string, iso: string) => `nosta:views:v1:${key}:${iso}`;
+export async function loadViews(key: string, list: Person[], onProgress?: (done: number, total: number) => void): Promise<Views> {
+  const now = new Date();
+  const iso = now.toISOString().slice(0, 10);
+  try { const c = await AsyncStorage.getItem(VCACHE(key, iso)); if (c) return JSON.parse(c) as Views; } catch {}
   const pad = (n: number) => String(n).padStart(2, '0');
-  const end = `${today.getFullYear()}${pad(today.getMonth() + 1)}0100`;
-  const start = `${today.getFullYear() - 10}${pad(today.getMonth() + 1)}0100`;
-  let i = 0;
+  const end = `${now.getFullYear()}${pad(now.getMonth() + 1)}0100`;
+  const start = `${now.getFullYear() - 10}${pad(now.getMonth() + 1)}0100`;
+  const todo = list.filter((p) => p.wiki);
+  const out: Views = {};
+  let i = 0, done = 0, failed = 0;
   const worker = async () => {
-    while (i < list.length) {
-      const p = list[i++];
-      if (!p.wiki) continue;
-      try {
-        const r = await fetch(`https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/de.wikipedia/all-access/user/${encodeURIComponent(p.wiki.replace(/ /g, '_'))}/monthly/${start}/${end}`);
-        if (r.ok) p.views = ((await r.json()) as { items: { views: number }[] }).items.reduce((a, x) => a + x.views, 0);
-      } catch {}
+    while (i < todo.length) {
+      const p = todo[i++];
+      const url = `https://wikimedia.org/api/rest_v1/metrics/pageviews/per-article/de.wikipedia/all-access/user/${encodeURIComponent(p.wiki!.replace(/ /g, '_'))}/monthly/${start}/${end}`;
+      for (let a = 0; a < 5; a++) {
+        try {
+          const r = await fetch(url);
+          if (r.status === 429) { await new Promise((z) => setTimeout(z, 800 * (a + 1))); continue; }
+          if (r.ok) out[p.id] = ((await r.json()) as { items: { views: number }[] }).items.reduce((s2, x) => s2 + x.views, 0);
+          else if (r.status !== 404) failed++;
+          break;
+        } catch { failed++; break; }
+      }
+      onProgress?.(++done, todo.length);
     }
   };
-  await Promise.all(Array.from({ length: 16 }, worker));
+  await Promise.all(Array.from({ length: 6 }, worker));
+  if (!failed) AsyncStorage.setItem(VCACHE(key, iso), JSON.stringify(out)).catch(() => {});
+  return out;
 }
 
 // Liefert die Liste (aus dem Zwischenspeicher, sonst live). Bei Fehler: leere Liste.
@@ -83,7 +99,6 @@ export function liveCandidates(key: string): Promise<Person[]> {
       } catch {}
       try {
         const list = await fetchDay(key);
-        await addViews(list);
         if (list.length) AsyncStorage.setItem(CACHE(key), JSON.stringify(list)).catch(() => {});
         return list;
       } catch {
@@ -95,13 +110,14 @@ export function liveCandidates(key: string): Promise<Person[]> {
   return mem[key];
 }
 
-// Bekanntheit: Aufrufe des deutschen Wikipedia-Artikels in 10 Jahren. Das bevorzugt von selbst,
-// wen man in Deutschland kennt (Nationalspieler vor US-Seriennebenrolle).
-// Notfall ohne Aufrufzahlen: Wikipedia-Sprachversionen (+ Social-Media-Bonus), Deutsche mit Bonus.
+// Redaktion: sortiert nach Aufrufen der deutschen Wikipedia in 10 Jahren (bevorzugt von selbst, wen man in Deutschland kennt).
+// Automatik und Notfall: Wikipedia-Sprachversionen (+ Social-Media-Bonus), Deutsche mit Bonus – auf allen Geräten gleich.
 export const GERMAN_BONUS = 25;
 export const rank = (p: Person) => (p.pop ?? 0) + (p.german ? GERMAN_BONUS : 0);
-export const byRank = (list: Person[]) =>
-  list.some((p) => p.views) ? [...list].sort((a, b) => (b.views ?? 0) - (a.views ?? 0)) : [...list].sort((a, b) => rank(b) - rank(a));
+export const byRank = (list: Person[], views?: Views | null) =>
+  views && Object.keys(views).length
+    ? [...list].sort((a, b) => (views[b.id] ?? 0) - (views[a.id] ?? 0) || rank(b) - rank(a))
+    : [...list].sort((a, b) => rank(b) - rank(a));
 
 // Automatische Auswahl (nur wenn niemand auswählt): die 10 bekanntesten Geburtstagskinder des Tages.
 import { autoPicks } from './game';

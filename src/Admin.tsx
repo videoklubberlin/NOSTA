@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
 import { candidatesFor, dayKey, hint, isoDay, MAX_PICK, Person } from './game';
-import { autoPicksAsync, byRank, liveCandidates } from './wikidata';
+import { autoPicksAsync, byRank, liveCandidates, loadViews, type Views } from './wikidata';
 import { GroupId, GROUPS } from './players';
 import { backendAvailable, loadSelection, saveSelection, Selection } from './backend';
 import { C, R } from './theme';
@@ -26,13 +26,20 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
   const [showForm, setShowForm] = useState(false);
   const [live, setLive] = useState<Person[] | 'loading'>('loading');
   const [limit, setLimit] = useState(60);
+  const [views, setViews] = useState<Views | null>(null);
+  const [vProg, setVProg] = useState<[number, number] | null>(null);
   const showDesc = !GROUPS[group].hideDesc;
   const meta = (p: Person) => (showDesc ? hint(p.desc) || '–' : p.german ? 'DE' : 'International');
 
   useEffect(() => {
     let alive = true;
     setLive('loading'); setLimit(60);
-    liveCandidates(key).then((l) => { if (alive) setLive(l); });
+    setViews(null); setVProg(null);
+    liveCandidates(key).then((l) => {
+      if (!alive) return;
+      setLive(l);
+      if (l.length) loadViews(key, l, (d, t) => { if (alive && d % 10 === 0) setVProg([d, t]); }).then((v) => { if (alive) { setViews(v); setVProg(null); } });
+    });
     return () => { alive = false; };
   }, [key]);
 
@@ -51,12 +58,12 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
   const all = useMemo(() => {
     const seen = new Set<string>();
     const out: Person[] = [];
-    const liveList = Array.isArray(live) ? byRank(live) : [];
+    const liveList = Array.isArray(live) ? byRank(live, views) : [];
     for (const p of [...(liveList.length ? liveList : candidatesFor(key)), ...candidatesFor(key), ...custom]) {
       if (!seen.has(p.id)) { seen.add(p.id); out.push(p); }
     }
     return out;
-  }, [key, custom, live]);
+  }, [key, custom, live, views]);
   const byId = (id: string) => all.find((p) => p.id === id);
   const selected = ids.map(byId).filter((p): p is Person => !!p);
 
@@ -155,7 +162,10 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
         {showForm && (
           <AddForm dayKey={key} onAdd={(p) => { setCustom((c) => [...c, p]); setIds((cur) => (cur.length >= MAX_PICK ? cur : [...cur, p.id])); setStatus('dirty'); setShowForm(false); }} />
         )}
-        <Text style={s.small}>Sortiert nach Bekanntheit. Alter und Jahrgang bleiben verborgen, damit du selbst noch mitraten kannst.</Text>
+        <Text style={s.small}>Sortiert nach Bekanntheit in Deutschland (Aufrufe der deutschen Wikipedia, letzte 10 Jahre). Alter und Jahrgang bleiben verborgen, damit du selbst noch mitraten kannst.</Text>
+        {Array.isArray(live) && live.length > 0 && !views && (
+          <Text style={s.note}>Ermittle die Bekanntheit{vProg ? ` … ${vProg[0]} von ${vProg[1]}` : ' …'}. Die Liste sortiert sich gleich neu.</Text>
+        )}
         {live === 'loading' && <Text style={s.note}>Lade alle Geburtstagskinder aus Wikidata … das dauert ein paar Sekunden.</Text>}
         {Array.isArray(live) && live.length === 0 && (
           <Text style={s.note}>Wikidata ist gerade nicht erreichbar, daher siehst du nur die Vorschläge. Fehlende Personen kannst du mit „+ Person“ selbst eintragen.</Text>

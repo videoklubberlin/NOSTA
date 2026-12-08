@@ -12,7 +12,6 @@ export type Person = {
   german: boolean;
   pop?: number;
   wiki?: string;
-  views?: number; // Bekanntheit (nur bei Live-Daten aus Wikidata)
 };
 
 export type Guess = {
