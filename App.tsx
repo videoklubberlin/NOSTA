@@ -167,7 +167,7 @@ export default function App() {
               ties={ed.ties.map((t) => (
                 <Tiebreak key={t.status.day} status={t.status} player={player!} group={gid} showDesc={!group.hideDesc} all={Array.isArray(allRes) ? allRes : null} onDone={ed.refresh} />
               ))}
-              adminLabel={allowed === 'all' ? 'Redaktion: Geburtstagskinder auswählen' : `Du hast gewonnen! Stelle die Runde für ${allowed[0] && isoDay(allowed[0]) === day ? 'heute' : 'morgen'} zusammen`} />
+              adminLabel={allowed === 'all' ? 'Geburtstagskinder aussuchen (Admin)' : allowed[0] && isoDay(allowed[0]) === day ? 'Du warst gestern der Beste: Such die Geburtstagskinder für heute aus' : 'Du warst heute der Beste: Such die Geburtstagskinder für morgen aus'} />
           )}
           {screen === 'admin' && (
             <Admin today={today} group={gid} allowed={canOpenAdmin ? allowed : 'all'} onClose={() => { setScreen('loading'); loadRound(false, player, gid); }} />
@@ -185,7 +185,7 @@ export default function App() {
                 {ed.ties.map((t) => (
                   <Tiebreak key={t.status.day} status={t.status} player={player!} group={gid} showDesc={!group.hideDesc} all={Array.isArray(allRes) ? allRes : null} onDone={ed.refresh} />
                 ))}
-                {canOpenAdmin && allowed !== 'all' && <Btn label={`Du hast gewonnen! Stelle die Runde für ${allowed[0] && isoDay(allowed[0]) === day ? 'heute' : 'morgen'} zusammen`} onPress={() => setScreen('admin')} />}
+                {canOpenAdmin && allowed !== 'all' && <Btn label={allowed[0] && isoDay(allowed[0]) === day ? 'Du warst gestern der Beste: Such die Geburtstagskinder für heute aus' : 'Du warst heute der Beste: Such die Geburtstagskinder für morgen aus'} onPress={() => setScreen('admin')} />}
               </>}
               onReset={() => { if (player) Promise.all([saveDay({ day, guesses: [], points: [], finished: false }, player, gid), deleteMyResult(gid, day)]).then(() => { setScreen('loading'); loadRound(false, player, gid); }); }} />
           )}
@@ -358,7 +358,7 @@ function Home({ today, group, count, answered, onStart, onAdmin, adminLabel, tie
         <Text style={s.small}>{king ? 'Bei Verstorbenen zählt das Alter, das sie heute hätten. Wer während einer Frage den Thronsaal verlässt, erhält für diese Frage 0 Punkte, auch Eure Geschätztheit.' : 'Bei Verstorbenen zählt das Alter, das sie heute hätten. Wer die App während einer Frage verlässt, bekommt für diese Frage 0 Punkte.'}</Text>
         {onAdmin && (
           <Pressable onPress={onAdmin} style={({ pressed }) => [s.adminBtn, pressed && { transform: [{ scale: 0.98 }] }]}>
-            <Text style={s.adminBtnTxt}>{king && !adminLabel?.startsWith('Du hast') ? 'Hofstaat: Untertanen auswählen' : adminLabel}</Text>
+            <Text style={s.adminBtnTxt}>{king && !adminLabel?.startsWith('Du warst') ? 'Hofstaat: Untertanen auswählen' : adminLabel}</Text>
           </Pressable>
         )}
         <Btn label={answered > 0 ? (king ? `Weiter mit Untertan ${answered + 1}` : `Weiter mit Person ${answered + 1}`) : (king ? 'Audienz eröffnen' : 'Runde starten')} onPress={onStart} disabled={count === 0} />
