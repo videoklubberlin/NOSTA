@@ -1,31 +1,29 @@
 // Tipp-Kasten (was haben die anderen getippt?) und ewige Rangliste.
-// Aufgedeckt wird ein Tag erst, wenn alle drei fertig sind oder der Tag (Berliner Zeit) vorbei ist.
+// Aufgedeckt wird ein Tag erst, wenn alle der Gruppe fertig sind oder der Tag (Berliner Zeit) vorbei ist.
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { loadAllResults, PlayerResult } from './backend';
 import type { Guess } from './game';
-import { ETERNAL_START, Player, PLAYERS } from './players';
+import { Group, Player } from './players';
 import { C, R } from './theme';
 
 
-// Ab diesem Tag zählen App-Runden in der ewigen Rangliste (der 8.12.2026 wurde noch klassisch gespielt)
-export const ETERNAL_FROM = '2026-12-09';
-
-export function useAllResults() {
+export function useAllResults(group: string) {
   const [all, setAll] = useState<PlayerResult[] | null | 'loading'>('loading');
   useEffect(() => {
     let alive = true;
-    const load = () => loadAllResults().then((r) => { if (alive) setAll(r); });
+    setAll('loading');
+    const load = () => loadAllResults(group).then((r) => { if (alive) setAll(r); });
     load();
     const t = setInterval(load, 30000);
     return () => { alive = false; clearInterval(t); };
-  }, []);
+  }, [group]);
   return all;
 }
 
-export function isRevealed(day: string, todayIso: string, all: PlayerResult[]) {
+export function isRevealed(day: string, todayIso: string, all: PlayerResult[], members: Player[]) {
   if (day < todayIso) return true;
-  return PLAYERS.every((p) => all.some((r) => r.day === day && r.player === p && r.finished));
+  return members.every((p) => all.some((r) => r.day === day && r.player === p && r.finished));
 }
 
 const ageOn = (birth: string, day: string) => parseInt(day, 10) - parseInt(birth, 10);
@@ -38,20 +36,21 @@ function tip(g?: Guess) {
 }
 const ptsColor = (p?: number) => (p === 4 ? C.flame : p === 2 ? C.mint : p === 1 ? C.gold : C.grey);
 
-export function TipsBox({ day, title, todayIso, all, player }: {
-  day: string; title: string; todayIso: string; all: PlayerResult[] | null | 'loading'; player: Player | null;
+export function TipsBox({ day, title, todayIso, all, player, group }: {
+  day: string; title: string; todayIso: string; all: PlayerResult[] | null | 'loading'; player: Player | null; group: Group;
 }) {
+  const PLAYERS = group.members;
   if (all === 'loading') return <View style={s.card}><Text style={s.h2}>{title}</Text><Text style={s.small}>Lade …</Text></View>;
   if (all === null) return <View style={s.card}><Text style={s.h2}>{title}</Text><Text style={s.small}>Gerade keine Verbindung zur Datenbank. Die Tipps der anderen erscheinen, sobald sie wieder da ist.</Text></View>;
   const rs = all.filter((r) => r.day === day);
   const byP = (p: Player) => rs.find((r) => r.player === p);
-  const revealed = isRevealed(day, todayIso, all);
+  const revealed = isRevealed(day, todayIso, all, PLAYERS);
 
   if (!revealed) {
     return (
       <View style={s.card}>
         <Text style={s.h2}>{title}</Text>
-        <Text style={s.small}>Wird aufgedeckt, sobald alle drei gespielt haben, spätestens um Mitternacht.</Text>
+        <Text style={s.small}>Wird aufgedeckt, sobald alle gespielt haben, spätestens um Mitternacht.</Text>
         <View style={s.statusRow}>
           {PLAYERS.map((p) => {
             const r = byP(p);
@@ -110,27 +109,27 @@ export function TipsBox({ day, title, todayIso, all, player }: {
   );
 }
 
-export function Eternal({ all, todayIso, player }: { all: PlayerResult[] | null | 'loading'; todayIso: string; player: Player | null }) {
+export function Eternal({ all, todayIso, player, group }: { all: PlayerResult[] | null | 'loading'; todayIso: string; player: Player | null; group: Group }) {
   const list = Array.isArray(all) ? all : [];
-  const rows = PLAYERS.map((p) => {
-    let pts = ETERNAL_START[p];
+  const rows = group.members.map((p) => {
+    let pts = group.start[p] ?? 0;
     let days = 0;
     for (const r of list) {
-      if (r.player !== p || r.day < ETERNAL_FROM || !isRevealed(r.day, todayIso, list)) continue;
+      if (r.player !== p || r.day < group.from || !isRevealed(r.day, todayIso, list, group.members)) continue;
       pts += Number(r.total) || 0; days++;
     }
     return { p, pts, days };
   }).sort((a, b) => b.pts - a.pts);
   return (
     <View style={s.card}>
-      <Text style={s.h2}>Ewige Rangliste</Text>
+      <Text style={s.h2}>Ewige Rangliste · {group.name}</Text>
       {all === null && <Text style={s.small}>Gerade keine Verbindung zur Datenbank, neue Runden fehlen hier noch.</Text>}
       {rows.map((r, i) => (
         <View key={r.p} style={[s.row, i > 0 && s.line]}>
           <Text style={s.rank}>{i + 1}</Text>
           <View style={{ flex: 1 }}>
             <Text style={s.rowName}>{r.p}{r.p === player ? ' (du)' : ''}</Text>
-            <Text style={s.rowSub}>Season Zero {ETERNAL_START[r.p]}{r.days ? ` + ${r.days} ${r.days === 1 ? 'Runde' : 'Runden'} in der App` : ''}</Text>
+            <Text style={s.rowSub}>{group.start[r.p] ? `Season Zero ${group.start[r.p]}` : 'Start 0'}{r.days ? ` + ${r.days} ${r.days === 1 ? 'Runde' : 'Runden'} in der App` : ''}</Text>
           </View>
           <Text style={s.rowPts}>{r.pts}</Text>
         </View>
@@ -144,11 +143,11 @@ const s = StyleSheet.create({
   card: { backgroundColor: C.card, borderRadius: R.card, padding: 18, marginBottom: 14, borderWidth: 0 },
   h2: { fontSize: 20, fontWeight: '600', color: C.ink, marginBottom: 4 },
   small: { fontSize: 13, color: C.soft, lineHeight: 18, marginTop: 6 },
-  statusRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  statusRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
   pill: { flex: 1, borderWidth: 1.5, borderColor: C.ink, borderRadius: R.ctl, paddingVertical: 10, alignItems: 'center' },
   pillName: { fontSize: 15, fontWeight: '600', color: C.ink },
   pillSt: { fontSize: 12, color: C.soft, marginTop: 2 },
-  totals: { flexDirection: 'row', gap: 8, marginTop: 10, marginBottom: 8 },
+  totals: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 10, marginBottom: 8 },
   totalBox: { flex: 1, borderWidth: 1.5, borderColor: C.ink, borderRadius: R.ctl, paddingVertical: 10, alignItems: 'center' },
   totalName: { fontSize: 14, fontWeight: '600', color: C.berry },
   totalNum: { fontSize: 28, fontWeight: '600', color: C.ink },

@@ -3,8 +3,8 @@
 // Mit Supabase kommen später echte Konten.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 
-export type Player = 'Robin' | 'Nik' | 'Flo';
-export const PLAYERS: Player[] = ['Robin', 'Nik', 'Flo'];
+export type Player = 'Robin' | 'Nik' | 'Flo' | 'Lukas' | 'Sabrina' | 'Nele';
+export const PLAYERS: Player[] = ['Robin', 'Nik', 'Flo', 'Lukas', 'Sabrina', 'Nele'];
 
 // Kleiner Hash, damit die Passwörter nicht im Klartext im Code stehen
 export function hash(s: string) {
@@ -20,6 +20,9 @@ const PASSWORDS: Record<Player, string[]> = {
   Robin: ['9h1l0g', 'cj4i4g'],
   Nik: ['9h1l0g', 'cj4i4g'],
   Flo: ['1mcxtko'],
+  Lukas: ['sj6utu'], // neunundzwanzig
+  Sabrina: ['26i5vg'], // achtundzwanzig
+  Nele: ['1dzwuly', 'pxf31e'], // vierunddreißig (auch ohne zweites d)
 };
 
 export function checkPassword(p: Player, pw: string) {
@@ -42,5 +45,18 @@ export async function savePlayer(p: Player | null, pw = '') {
   } catch {}
 }
 
-// Ewige Rangliste: Punktestand aus der Zeit vor der App (Season Zero), neue Runden kommen dazu
-export const ETERNAL_START: Record<Player, number> = { Flo: 99, Robin: 98, Nik: 97 };
+// Gruppen: jede mit eigenen Tipps, eigener ewiger Rangliste, eigener Redaktion
+export type GroupId = 'mellon' | 'lusanero';
+export type Group = { id: GroupId; name: string; members: Player[]; start: Partial<Record<Player, number>>; from: string };
+export const GROUPS: Record<GroupId, Group> = {
+  // Season Zero: Punktestand aus der Zeit vor der App. Der 8.12.2026 wurde noch klassisch gespielt.
+  mellon: { id: 'mellon', name: 'MELLON 2000', members: ['Robin', 'Nik', 'Flo'], start: { Flo: 99, Robin: 98, Nik: 97 }, from: '2026-12-09' },
+  lusanero: { id: 'lusanero', name: 'LUSANERO', members: ['Lukas', 'Sabrina', 'Nele', 'Robin'], start: {}, from: '2026-12-08' },
+};
+export const groupsOf = (p: Player): GroupId[] => (Object.keys(GROUPS) as GroupId[]).filter((g) => GROUPS[g].members.includes(p));
+
+const GKEY = 'nosta:group';
+export async function loadGroup(): Promise<GroupId | null> {
+  try { const v = await AsyncStorage.getItem(GKEY); return v && v in GROUPS ? (v as GroupId) : null; } catch { return null; }
+}
+export async function saveGroup(g: GroupId) { try { await AsyncStorage.setItem(GKEY, g); } catch {} }

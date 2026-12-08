@@ -1,7 +1,9 @@
 // Redaktion: pro Tag die Geburtstagskinder für das Quiz auswählen.
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native';
-import { autoPicks, candidatesFor, dayKey, hasFullPool, hint, Person, ROUND_SIZE } from './game';
+import { autoPicks, candidatesFor, dayKey, hint, isoDay, MAX_PICK, Person } from './game';
+import { liveCandidates } from './wikidata';
+import { GroupId, GROUPS } from './players';
 import { backendAvailable, loadSelection, saveSelection, Selection } from './backend';
 import { C, R } from './theme';
 
@@ -10,44 +12,61 @@ const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'A
 
 type Status = 'loading' | 'auto' | 'saved' | 'dirty' | 'saving' | 'error' | 'offline';
 
-export default function Admin({ today, onClose }: { today: Date; onClose: () => void }) {
-  const days = useMemo(() => Array.from({ length: 42 }, (_, i) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + i)), [today]);
+export default function Admin({ today, group = 'mellon', onClose, allowed = 'all' }: { today: Date; group?: GroupId; onClose: () => void; allowed?: Date[] | 'all' }) {
+  const days = useMemo(() => allowed === 'all'
+    ? Array.from({ length: 42 }, (_, i) => new Date(today.getFullYear(), today.getMonth(), today.getDate() + i))
+    : allowed, [today, allowed]);
   const [day, setDay] = useState(days[0]);
   const key = dayKey(day);
   const [ids, setIds] = useState<string[]>([]);
   const [custom, setCustom] = useState<Person[]>([]);
   const [status, setStatus] = useState<Status>('loading');
   const [query, setQuery] = useState('');
-  const [filter, setFilter] = useState<'alle' | 'de' | 'int' | 'hist'>('alle');
+  const [filter, setFilter] = useState<'alle' | 'de' | 'int'>('alle');
   const [showForm, setShowForm] = useState(false);
+  const [live, setLive] = useState<Person[] | 'loading'>('loading');
+  const [limit, setLimit] = useState(60);
+
+  useEffect(() => {
+    let alive = true;
+    setLive('loading'); setLimit(60);
+    liveCandidates(key).then((l) => { if (alive) setLive(l); });
+    return () => { alive = false; };
+  }, [key]);
 
   useEffect(() => {
     let alive = true;
     setStatus('loading');
-    loadSelection(key).then((r) => {
+    loadSelection(key, isoDay(day), group).then((r) => {
       if (!alive) return;
       if (r.selection) { setIds(r.selection.ids); setCustom(r.selection.custom); setStatus('saved'); }
       else { setIds(autoPicks(key).map((p) => p.id)); setCustom([]); setStatus(r.status === 'offline' ? 'offline' : 'auto'); }
     });
     return () => { alive = false; };
-  }, [key]);
+  }, [key, group]);
 
-  const all = useMemo(() => [...candidatesFor(key), ...custom], [key, custom]);
+  // Reihenfolge nach Bekanntheit: Wikidata-Liste (live), danach eigene und gespeicherte Einträge
+  const all = useMemo(() => {
+    const seen = new Set<string>();
+    const out: Person[] = [];
+    const liveList = Array.isArray(live) ? live : [];
+    for (const p of [...(liveList.length ? liveList : candidatesFor(key)), ...candidatesFor(key), ...custom]) {
+      if (!seen.has(p.id)) { seen.add(p.id); out.push(p); }
+    }
+    return out;
+  }, [key, custom, live]);
   const byId = (id: string) => all.find((p) => p.id === id);
   const selected = ids.map(byId).filter((p): p is Person => !!p);
-  const year = (p: Person) => parseInt(p.birth, 10);
-  const age = (p: Person) => day.getFullYear() - year(p);
 
   const visible = all.filter((p) => {
     if (query && !`${p.name} ${p.desc}`.toLowerCase().includes(query.toLowerCase())) return false;
     if (filter === 'de') return p.german;
-    if (filter === 'int') return !p.german && year(p) >= 1900;
-    if (filter === 'hist') return year(p) < 1900;
+    if (filter === 'int') return !p.german;
     return true;
   });
 
   const toggle = (id: string) => {
-    setIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : cur.length >= ROUND_SIZE ? cur : [...cur, id]));
+    setIds((cur) => (cur.includes(id) ? cur.filter((x) => x !== id) : cur.length >= MAX_PICK ? cur : [...cur, id]));
     setStatus('dirty');
   };
   const move = (i: number, d: number) => {
@@ -57,13 +76,15 @@ export default function Admin({ today, onClose }: { today: Date; onClose: () => 
 
   const save = async () => {
     setStatus('saving');
-    const usedCustom = custom.filter((p) => ids.includes(p.id));
-    const ok = await saveSelection(key, { ids, custom: usedCustom } as Selection);
+    // Alle ausgewählten Personen, die nicht in den mitgelieferten Daten stehen, werden komplett gespeichert
+    const known = new Set(candidatesFor(key).map((p) => p.id));
+    const usedCustom = selected.filter((p) => !known.has(p.id));
+    const ok = await saveSelection(key, { ids, custom: usedCustom } as Selection, isoDay(day), group);
     setStatus(ok ? 'saved' : 'error');
   };
   const resetAuto = async () => {
     setStatus('saving');
-    const ok = await saveSelection(key, null);
+    const ok = await saveSelection(key, null, isoDay(day), group);
     setIds(autoPicks(key).map((p) => p.id)); setCustom([]);
     setStatus(ok ? 'auto' : 'error');
   };
@@ -77,7 +98,7 @@ export default function Admin({ today, onClose }: { today: Date; onClose: () => 
   return (
     <View>
       <View style={s.top}>
-        <Text style={s.h1}>Redaktion</Text>
+        <View><Text style={s.h1}>Redaktion</Text><Text style={s.small}>{GROUPS[group].name}</Text></View>
         <Pressable onPress={onClose} style={s.ghostBtn}><Text style={s.ghostTxt}>Zum Spiel</Text></Pressable>
       </View>
 
@@ -96,7 +117,7 @@ export default function Admin({ today, onClose }: { today: Date; onClose: () => 
       <View style={s.card}>
         <Text style={s.kicker}>{WD[day.getDay()]}, {day.getDate()}. {MONTHS[day.getMonth()]}</Text>
         <View style={s.rowBetween}>
-          <Text style={s.h2}>Im Quiz: {selected.length} von {ROUND_SIZE}</Text>
+          <Text style={s.h2}>Im Quiz: {selected.length} (höchstens {MAX_PICK})</Text>
         </View>
         <Text style={[s.status, status === 'saved' && { color: C.mint }, (status === 'dirty' || status === 'error') && { color: C.flame }]}>
           {statusText[status]}
@@ -107,7 +128,7 @@ export default function Admin({ today, onClose }: { today: Date; onClose: () => 
             <Text style={s.selNum}>{i + 1}</Text>
             <View style={{ flex: 1 }}>
               <Text style={s.name}>{p.name}</Text>
-              <Text style={s.meta}>{p.death ? `wäre ${age(p)}, †` : `wird ${age(p)}`}{p.german ? ' · DE' : ''}</Text>
+              <Text style={s.meta} numberOfLines={1}>{hint(p.desc) || '–'}{p.german ? ' · DE' : ''}</Text>
             </View>
             <Pressable onPress={() => move(i, -1)} style={s.iconBtn} accessibilityLabel="Nach oben"><Text style={s.icon}>↑</Text></Pressable>
             <Pressable onPress={() => move(i, 1)} style={s.iconBtn} accessibilityLabel="Nach unten"><Text style={s.icon}>↓</Text></Pressable>
@@ -130,22 +151,24 @@ export default function Admin({ today, onClose }: { today: Date; onClose: () => 
           <Pressable onPress={() => setShowForm((v) => !v)} style={s.ghostBtn}><Text style={s.ghostTxt}>{showForm ? 'Schließen' : '+ Person'}</Text></Pressable>
         </View>
         {showForm && (
-          <AddForm dayKey={key} onAdd={(p) => { setCustom((c) => [...c, p]); setIds((cur) => (cur.length >= ROUND_SIZE ? cur : [...cur, p.id])); setStatus('dirty'); setShowForm(false); }} />
+          <AddForm dayKey={key} onAdd={(p) => { setCustom((c) => [...c, p]); setIds((cur) => (cur.length >= MAX_PICK ? cur : [...cur, p.id])); setStatus('dirty'); setShowForm(false); }} />
         )}
-        {!hasFullPool(key) && (
-          <Text style={s.note}>Für diesen Tag sind bisher nur die 10 Vorschläge geladen. Fehlende Personen kannst du mit „+ Person“ selbst eintragen.</Text>
+        <Text style={s.small}>Sortiert nach Bekanntheit. Alter und Jahrgang bleiben verborgen, damit du selbst noch mitraten kannst.</Text>
+        {live === 'loading' && <Text style={s.note}>Lade alle Geburtstagskinder aus Wikidata … das dauert ein paar Sekunden.</Text>}
+        {Array.isArray(live) && live.length === 0 && (
+          <Text style={s.note}>Wikidata ist gerade nicht erreichbar, daher siehst du nur die Vorschläge. Fehlende Personen kannst du mit „+ Person“ selbst eintragen.</Text>
         )}
         <TextInput value={query} onChangeText={setQuery} placeholder="Name oder Beruf suchen" placeholderTextColor={C.soft} style={s.input} />
         <View style={s.filters}>
-          {([['alle', 'Alle'], ['de', 'Deutsch'], ['int', 'International'], ['hist', 'Vor 1900']] as const).map(([k, l]) => (
+          {([['alle', 'Alle'], ['de', 'Deutsch'], ['int', 'International']] as const).map(([k, l]) => (
             <Pressable key={k} onPress={() => setFilter(k)} style={[s.chip, filter === k && s.chipOn]}>
               <Text style={[s.chipTxt, filter === k && { color: '#fff' }]}>{l}</Text>
             </Pressable>
           ))}
         </View>
-        {visible.map((p, i) => {
+        {visible.slice(0, limit).map((p, i) => {
           const on = ids.includes(p.id);
-          const full = !on && ids.length >= ROUND_SIZE;
+          const full = !on && ids.length >= MAX_PICK;
           return (
             <Pressable key={p.id} onPress={() => toggle(p.id)} disabled={full} style={[s.cand, i > 0 && s.line, full && { opacity: 0.45 }]}>
               <View style={[s.check, on && s.checkOn]}>{on && <Text style={s.checkMark}>✓</Text>}</View>
@@ -153,13 +176,13 @@ export default function Admin({ today, onClose }: { today: Date; onClose: () => 
                 <Text style={s.name}>{p.name}</Text>
                 <Text style={s.meta} numberOfLines={1}>{hint(p.desc) || '–'}</Text>
               </View>
-              <View style={{ alignItems: 'flex-end' }}>
-                <Text style={s.ageTxt}>{p.death ? `${age(p)} †` : age(p)}</Text>
-                <Text style={s.meta}>{year(p)}{p.german ? ' · DE' : ''}</Text>
-              </View>
+              {p.german && <Text style={s.meta}>DE</Text>}
             </Pressable>
           );
         })}
+        {visible.length > limit && (
+          <Pressable onPress={() => setLimit((l) => l + 60)} style={s.linkBtn}><Text style={s.link}>Mehr anzeigen ({visible.length - limit} weitere)</Text></Pressable>
+        )}
         {visible.length === 0 && <Text style={s.small}>Keine Treffer.</Text>}
       </View>
     </View>

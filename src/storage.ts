@@ -6,19 +6,21 @@ import type { Guess, Person } from './game';
 // people: die Runde, die gespielt wurde (bleibt gleich, auch wenn die Redaktion später ändert)
 export type DayResult = { day: string; guesses: Guess[]; points: number[]; finished: boolean; people?: Person[] };
 
-const key = (day: string, player: string) => `nosta:day:${day}:${player}`;
+// MELLON 2000 behält das bisherige Format, damit alte Runden erhalten bleiben
+const key = (day: string, player: string, group = 'mellon') =>
+  group === 'mellon' ? `nosta:day:${day}:${player}` : `nosta:day:${day}:${group}:${player}`;
 
-export async function loadDay(day: string, player: string): Promise<DayResult | null> {
+export async function loadDay(day: string, player: string, group = 'mellon'): Promise<DayResult | null> {
   try {
-    const raw = await AsyncStorage.getItem(key(day, player));
+    const raw = await AsyncStorage.getItem(key(day, player, group));
     return raw ? (JSON.parse(raw) as DayResult) : null;
   } catch {
     return null;
   }
 }
 
-export async function saveDay(r: DayResult, player: string) {
+export async function saveDay(r: DayResult, player: string, group = 'mellon') {
   try {
-    await AsyncStorage.setItem(key(r.day, player), JSON.stringify(r));
+    await AsyncStorage.setItem(key(r.day, player, group), JSON.stringify(r));
   } catch {}
 }

@@ -21,7 +21,8 @@ export type Guess = {
 };
 
 export const QUESTION_SECONDS = 15;
-export const ROUND_SIZE = 10;
+export const ROUND_SIZE = 10; // automatische Auswahl
+export const MAX_PICK = 15; // so viele darf die Redaktion höchstens auswählen
 
 // [Wikidata-ID, Name, Beschreibung, Geburt, Tod, deutsch? (1/0)]
 type Row = [string, string, string, string, string, number];
@@ -72,7 +73,7 @@ export function resolveSelection(key: string, sel: Selection): Person[] {
 export function roundFor(date: Date, sel?: Selection | null): Person[] {
   const key = dayKey(date);
   const chosen = sel ? resolveSelection(key, sel) : [];
-  const list: Person[] = (chosen.length > 0 ? chosen : autoPicks(key)).slice(0, ROUND_SIZE);
+  const list: Person[] = (chosen.length > 0 ? chosen : autoPicks(key)).slice(0, MAX_PICK);
   const rand = rng(date.getFullYear() * 10000 + (date.getMonth() + 1) * 100 + date.getDate());
   for (let i = list.length - 1; i > 0; i--) {
     const j = Math.floor(rand() * (i + 1));

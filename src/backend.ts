@@ -57,7 +57,7 @@ function withTimeout<T>(p: Promise<T>, ms: number, fallback: T): Promise<T> {
   });
 }
 
-const inArtifact = () => !!claudeApi()?.use;
+export const inArtifact = () => !!claudeApi()?.use;
 export const backendAvailable = () => true;
 
 function clean(x: unknown): Selection | null {
@@ -73,12 +73,14 @@ function clean(x: unknown): Selection | null {
 
 export type LoadResult = { status: 'ok' | 'none' | 'offline'; selection: Selection | null };
 
-export async function loadSelection(day: string): Promise<LoadResult> {
+// day = MM-TT (Artifact), date = JJJJ-MM-TT (Supabase)
+export async function loadSelection(day: string, date = '', group = 'mellon'): Promise<LoadResult> {
   const run = async (): Promise<LoadResult> => {
     if (!inArtifact()) {
-      const rows = await sbGet<{ ids: string[]; custom: unknown }[]>(`days?day=eq.${encodeURIComponent(day)}&select=ids,custom`);
+      const rows = await sbGet<{ ids: string[]; custom: unknown }[]>(`days?day=eq.${encodeURIComponent(date)}&grp=eq.${group}&select=ids,custom`);
       return rows.length ? { status: 'ok', selection: clean(rows[0]) } : { status: 'none', selection: null };
     }
+    if (group !== 'mellon') return { status: 'none', selection: null };
     const db = await getDb();
     if (!db) return { status: 'offline', selection: null };
     const snap = await db.doc(`days/${day}`).get();
@@ -88,10 +90,11 @@ export async function loadSelection(day: string): Promise<LoadResult> {
   return withTimeout(run(), 8000, { status: 'offline', selection: null } as LoadResult);
 }
 
-export async function saveSelection(day: string, sel: Selection | null): Promise<boolean> {
+// day = MM-TT (Schlüssel der Auswahl), date = JJJJ-MM-TT (für die Rechteprüfung auf dem Server)
+export async function saveSelection(day: string, sel: Selection | null, date = '', group = 'mellon'): Promise<boolean> {
   try {
     if (!inArtifact()) {
-      return await sbRpc('save_selection', { ...(await creds()), p_day: day, p_ids: sel ? sel.ids : null, p_custom: sel ? sel.custom : null });
+      return await sbRpc('save_selection', { ...(await creds()), p_group: group, p_date: date, p_ids: sel ? sel.ids : null, p_custom: sel ? sel.custom : null });
     }
     const db = await withTimeout(getDb(), 8000, null);
     if (!db) return false;
@@ -120,7 +123,7 @@ export async function canEdit(): Promise<boolean> {
 // Ergebnisse der Spieler (für die Tagesrangliste)
 export type RoundPerson = { id: string; name: string; birth: string; death: string };
 export type PlayerResult = {
-  day: string; player: string; points: number[]; total: number; finished: boolean;
+  day: string; player: string; group?: string; points: number[]; total: number; finished: boolean;
   guesses?: Guess[]; people?: RoundPerson[];
 };
 
@@ -129,7 +132,7 @@ export async function saveResult(r: PlayerResult): Promise<boolean> {
     if (!inArtifact()) {
       const c = await creds();
       if (!c.p_player) return false;
-      return await sbRpc('save_result', { ...c, p_day: r.day, p_data: { ...r, player: c.p_player, savedAt: Date.now() } });
+      return await sbRpc('save_result', { ...c, p_group: r.group ?? 'mellon', p_day: r.day, p_data: { ...r, player: c.p_player, savedAt: Date.now() } });
     }
     const db = await withTimeout(getDb(), 8000, null);
     if (!db) return false;
@@ -152,13 +155,40 @@ export async function loadResults(day: string): Promise<PlayerResult[] | null> {
 }
 
 // Alle gespeicherten Ergebnisse (für die ewige Rangliste)
-export async function loadAllResults(): Promise<PlayerResult[] | null> {
+export async function loadAllResults(group = 'mellon'): Promise<PlayerResult[] | null> {
   const run = async () => {
-    if (!inArtifact()) return (await sbGet<{ data: PlayerResult }[]>('results?select=data')).map((x) => x.data).filter((r) => r && typeof r.player === 'string');
+    if (!inArtifact()) return (await sbGet<{ data: PlayerResult }[]>(`results?grp=eq.${group}&select=data`)).map((x) => x.data).filter((r) => r && typeof r.player === 'string');
+    if (group !== 'mellon') return [];
     const db = await getDb();
     if (!db) return null;
     const snap = await db.collection('results').get();
     return snap.docs.map((d) => d.data() as PlayerResult).filter((r) => r && typeof r.player === 'string');
   };
   return withTimeout(run().catch(() => null), 8000, null);
+}
+
+// ---------- Redaktion für den Tagessieger und Stechen (nur Supabase) ----------
+export type TiePerson = { id: string; name: string; desc: string; birth?: string; death?: string; age?: number };
+export type RoundStatus = {
+  state: 'open' | 'none' | 'picker' | 'tie';
+  pickers?: string[]; tied?: string[]; skipped?: string | null; day?: string;
+  person?: TiePerson; guessed?: string[];
+  tiebreak?: { person: TiePerson; guesses: Record<string, number | null>; tied: string[] };
+};
+
+export async function roundStatus(date: string, group: string): Promise<RoundStatus | null> {
+  if (inArtifact()) return null;
+  try {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/round_status`, { method: 'POST', headers: H, body: JSON.stringify({ p_date: date, p_group: group }) });
+    if (!r.ok) return null;
+    return (await r.json()) as RoundStatus;
+  } catch { return null; }
+}
+
+export async function startTiebreak(group: string, day: string, person: TiePerson): Promise<boolean> {
+  try { return await sbRpc('start_tiebreak', { ...(await creds()), p_group: group, p_day: day, p_person: person }); } catch { return false; }
+}
+
+export async function tiebreakGuess(group: string, day: string, age: number | null): Promise<boolean> {
+  try { return await sbRpc('tiebreak_guess', { ...(await creds()), p_group: group, p_day: day, p_age: age }); } catch { return false; }
 }

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import {
   AppState, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View,
 } from 'react-native';
@@ -7,12 +7,16 @@ import {
   ageAtDeath, ageToday, berlinToday, dayKey, fmtDate, Guess, hint, isoDay, Person, QUESTION_SECONDS, roundFor, score,
 } from './src/game';
 import { DayResult, loadDay, saveDay } from './src/storage';
-import { canEdit, loadSelection, saveResult } from './src/backend';
+import { canEdit, inArtifact, loadSelection, saveResult } from './src/backend';
+import { useEditor } from './src/editor';
+import Tiebreak from './src/Tiebreak';
+import birthdays from './src/data/birthdays.json';
 import { Eternal, TipsBox, useAllResults } from './src/Social';
-import { checkPassword, loadPlayer, Player, PLAYERS, savePlayer } from './src/players';
+import { checkPassword, Group, GroupId, GROUPS, groupsOf, loadGroup, loadPlayer, Player, PLAYERS, saveGroup, savePlayer } from './src/players';
 import Admin from './src/Admin';
 import Candles from './src/Candles';
 import Backdrop from './src/Backdrop';
+import Intro, { shouldShowIntro } from './src/Intro';
 import { C, R } from './src/theme';
 
 
@@ -31,11 +35,22 @@ export default function App() {
   const [result, setResult] = useState<DayResult>({ day, guesses: [], points: [], finished: false });
   const [editor, setEditor] = useState(false);
   const [player, setPlayer] = useState<Player | null>(null);
+  const [gid, setGid] = useState<GroupId>('mellon');
+  const group = GROUPS[gid];
+  const [intro, setIntro] = useState(() => shouldShowIntro(isoDay(berlinToday())));
   const idx = result.guesses.length - 1;
+  const allRes = useAllResults(gid);
+  const ed = useEditor(player, gid, today, Array.isArray(allRes) ? allRes : null, editor);
+  const allowed = ed.allowed;
+  const canOpenAdmin = allowed === 'all' || allowed.length > 0;
 
-  const loadRound = useCallback(async (goAdmin: boolean, who: Player | null) => {
+  const loadRound = useCallback(async (goAdmin: boolean, who: Player | null, g?: GroupId) => {
     if (!who) { setScreen('login'); return; }
-    const [r, sel] = await Promise.all([loadDay(day, who), loadSelection(dayKey(today))]);
+    const mine = groupsOf(who);
+    const stored = g ?? (await loadGroup());
+    const gg: GroupId = stored && mine.includes(stored) ? stored : mine[0] ?? 'mellon';
+    setGid(gg);
+    const [r, sel] = await Promise.all([loadDay(day, who, gg), loadSelection(dayKey(today), isoDay(today), gg)]);
     if (r && r.guesses.length > 0) {
       // Wer schon angefangen hat, behält seine Runde. Neuladen während einer Frage zählt 0 Punkte.
       setPeople(r.people?.length ? r.people : roundFor(today, sel.selection));
@@ -56,12 +71,14 @@ export default function App() {
   const persist = useCallback((r: DayResult) => {
     setResult(r);
     if (!player) return;
-    saveDay(r, player);
+    saveDay(r, player, gid);
     saveResult({
-      day: r.day, player, points: r.points, total: r.points.reduce((a, b) => a + b, 0), finished: r.finished,
+      day: r.day, player, group: gid, points: r.points, total: r.points.reduce((a, b) => a + b, 0), finished: r.finished,
       guesses: r.guesses, people: (r.people ?? []).map((x) => ({ id: x.id, name: x.name, birth: x.birth, death: x.death })),
     });
-  }, [player]);
+  }, [player, gid]);
+
+  const switchGroup = (g: GroupId) => { if (g === gid || !player) return; saveGroup(g); setScreen('loading'); loadRound(false, player, g); };
 
   const login = (who: Player, pw: string) => { savePlayer(who, pw); setPlayer(who); setScreen('loading'); loadRound(false, who); };
   const logout = () => { savePlayer(null); setPlayer(null); setScreen('login'); };
@@ -95,13 +112,18 @@ export default function App() {
         <View style={s.wrap}>
           {screen === 'loading' && <Text style={s.soft}>Lade …</Text>}
           {screen === 'login' && <Login onLogin={login} />}
+          {player && (screen === 'home' || screen === 'summary') && <GroupBar player={player} gid={gid} onSwitch={switchGroup} />}
           {screen === 'home' && player && (
-            <Home today={today} count={people.length} answered={result.guesses.length} onStart={startQuestion}
+            <Home today={today} group={group} count={people.length} answered={result.guesses.length} onStart={startQuestion}
               player={player} onLogout={logout}
-              onAdmin={editor && player === 'Robin' ? () => setScreen('admin') : undefined} />
+              onAdmin={canOpenAdmin ? () => setScreen('admin') : undefined}
+              ties={ed.ties.map((t) => (
+                <Tiebreak key={t.status.day} status={t.status} player={player!} group={gid} all={Array.isArray(allRes) ? allRes : null} onDone={ed.refresh} />
+              ))}
+              adminLabel={allowed === 'all' ? 'Redaktion: Geburtstagskinder auswählen' : `Du hast gewonnen! Stelle die Runde für ${allowed[0] && isoDay(allowed[0]) === day ? 'heute' : 'morgen'} zusammen`} />
           )}
           {screen === 'admin' && (
-            <Admin today={today} onClose={() => { setScreen('loading'); loadRound(false, player); }} />
+            <Admin today={today} group={gid} allowed={canOpenAdmin ? allowed : 'all'} onClose={() => { setScreen('loading'); loadRound(false, player, gid); }} />
           )}
           {screen === 'question' && people[idx] && (
             <Question key={idx} person={people[idx]} n={idx + 1} total={people.length} onAnswer={answer} />
@@ -111,26 +133,46 @@ export default function App() {
               last={idx === people.length - 1} onNext={next} />
           )}
           {screen === 'summary' && (
-            <Summary people={people} result={result} today={today} player={player}
-              onReset={() => { if (player) saveDay({ day, guesses: [], points: [], finished: false }, player).then(() => { setScreen('loading'); loadRound(false, player); }); }} />
+            <Summary people={people} result={result} today={today} player={player} group={group}
+              extra={<>
+                {ed.ties.map((t) => (
+                  <Tiebreak key={t.status.day} status={t.status} player={player!} group={gid} all={Array.isArray(allRes) ? allRes : null} onDone={ed.refresh} />
+                ))}
+                {canOpenAdmin && allowed !== 'all' && <Btn label={`Du hast gewonnen! Stelle die Runde für ${allowed[0] && isoDay(allowed[0]) === day ? 'heute' : 'morgen'} zusammen`} onPress={() => setScreen('admin')} />}
+              </>}
+              onReset={() => { if (player) saveDay({ day, guesses: [], points: [], finished: false }, player, gid).then(() => { setScreen('loading'); loadRound(false, player, gid); }); }} />
           )}
         </View>
       </ScrollView>
+      {intro && <Intro dayIso={day} onDone={() => setIntro(false)} />}
     </View>
   );
 }
 
-function HomeBoards({ today, player }: { today: Date; player: Player }) {
-  const all = useAllResults();
+function GroupBar({ player, gid, onSwitch }: { player: Player; gid: GroupId; onSwitch: (g: GroupId) => void }) {
+  const mine = groupsOf(player);
+  return (
+    <View style={s.groupBar}>
+      {mine.map((g) => (
+        <Pressable key={g} onPress={() => onSwitch(g)} style={[s.groupBtn, g === gid && s.groupBtnOn]}>
+          <Text style={[s.groupTxt, g === gid && { color: '#fff' }]}>{GROUPS[g].name}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+function HomeBoards({ today, player, group }: { today: Date; player: Player; group: Group }) {
+  const all = useAllResults(group.id);
   const todayIso = isoDay(today);
   const y = new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1, 12);
   const yIso = isoDay(y);
   const hasYesterday = Array.isArray(all) && all.some((r) => r.day === yIso);
   return (
     <View>
-      <TipsBox day={todayIso} title="Die Tipps von heute" todayIso={todayIso} all={all} player={player} />
-      {hasYesterday && <TipsBox day={yIso} title="Die Tipps von gestern" todayIso={todayIso} all={all} player={player} />}
-      <Eternal all={all} todayIso={todayIso} player={player} />
+      <TipsBox day={todayIso} title="Die Tipps von heute" todayIso={todayIso} all={all} player={player} group={group} />
+      {hasYesterday && <TipsBox day={yIso} title="Die Tipps von gestern" todayIso={todayIso} all={all} player={player} group={group} />}
+      <Eternal all={all} todayIso={todayIso} player={player} group={group} />
     </View>
   );
 }
@@ -162,8 +204,10 @@ function Login({ onLogin }: { onLogin: (p: Player, pw: string) => void }) {
       <Logo />
       <View style={s.card}>
         <Text style={s.h1}>Wer spielt?</Text>
-        <View style={s.status}>
-          {PLAYERS.map((p) => <Toggle key={p} label={p} active={who === p} color={C.ink} onPress={() => { setWho(p); setErr(''); }} />)}
+        <View style={[s.status, { flexWrap: "wrap" }]}>
+          {PLAYERS.map((p) => (
+            <View key={p} style={s.loginCell}><Toggle label={p} active={who === p} color={C.ink} onPress={() => { setWho(p); setErr(''); }} /></View>
+          ))}
         </View>
         <Text style={s.ageLabelLeft}>Passwort</Text>
         <TextInput value={pw} onChangeText={(t) => { setPw(t); setErr(''); }} secureTextEntry autoCapitalize="none" autoCorrect={false}
@@ -175,9 +219,10 @@ function Login({ onLogin }: { onLogin: (p: Player, pw: string) => void }) {
   );
 }
 
-function Home({ today, count, answered, onStart, onAdmin, player, onLogout }: {
-  today: Date; count: number; answered: number; onStart: () => void; onAdmin?: () => void; player: Player; onLogout: () => void;
+function Home({ today, group, count, answered, onStart, onAdmin, adminLabel, ties, player, onLogout }: {
+  today: Date; group: Group; count: number; answered: number; onStart: () => void; onAdmin?: () => void; adminLabel?: string; ties?: ReactNode; player: Player; onLogout: () => void;
 }) {
+  const total = (birthdays as Record<string, number>)[dayKey(today)];
   const dateText = `${WEEKDAYS[today.getDay()]}, ${today.getDate()}. ${MONTHS[today.getMonth()]}`;
   return (
     <View>
@@ -188,7 +233,8 @@ function Home({ today, count, answered, onStart, onAdmin, player, onLogout }: {
       <Logo />
       <View style={s.card}>
         <Text style={s.kicker}>{dateText} · Edition Deutschland</Text>
-        <Text style={s.h1}>{count} Menschen haben heute Geburtstag.</Text>
+        <Text style={s.h1}>{total ? `${total.toLocaleString('de-DE')} bekannte Menschen haben heute Geburtstag.` : 'Heute haben viele bekannte Menschen Geburtstag.'}</Text>
+        <Text style={s.picked}>Für das Quiz {count === 1 ? 'wurde 1 Person' : `wurden ${count} Leute`} ausgewählt.</Text>
         <Text style={s.body}>Wie alt werden sie heute, und leben sie noch? Du hast 15 Sekunden pro Person und nur einen Versuch.</Text>
         <View style={s.rules}>
           {[
@@ -204,10 +250,12 @@ function Home({ today, count, answered, onStart, onAdmin, player, onLogout }: {
         <Btn label={answered > 0 ? `Weiter mit Person ${answered + 1}` : 'Runde starten'} onPress={onStart} disabled={count === 0} />
         {count === 0 && <Text style={s.small}>Für heute sind noch keine Daten vorhanden.</Text>}
       </View>
-      <HomeBoards today={today} player={player} />
-      {onAdmin && (
+      {ties}
+      {onAdmin && adminLabel?.startsWith('Du hast') && <Btn label={adminLabel} onPress={onAdmin} />}
+      <HomeBoards today={today} player={player} group={group} />
+      {onAdmin && !adminLabel?.startsWith('Du hast') && (
         <Pressable onPress={onAdmin} style={s.whoDis}>
-          <Text style={s.whoDisTxt}>Redaktion: Geburtstagskinder auswählen</Text>
+          <Text style={s.whoDisTxt}>{adminLabel}</Text>
         </Pressable>
       )}
     </View>
@@ -330,9 +378,9 @@ function Reveal({ person, guess, points, today, last, onNext }: {
   );
 }
 
-function Summary({ people, result, today, onReset, player }: { people: Person[]; result: DayResult; today: Date; onReset: () => void; player: Player | null }) {
+function Summary({ people, result, today, onReset, player, group, extra }: { people: Person[]; result: DayResult; today: Date; onReset: () => void; player: Player | null; group: Group; extra?: ReactNode }) {
   const total = result.points.reduce((a, b) => a + b, 0);
-  const all = useAllResults();
+  const all = useAllResults(group.id);
   const todayIso = isoDay(today);
   const max = people.length * 4;
   const [copied, setCopied] = useState(false);
@@ -346,7 +394,8 @@ function Summary({ people, result, today, onReset, player }: { people: Person[];
       } else await Share.share({ message: shareText });
     } catch {}
   };
-  const verdict = total >= 30 ? 'Altersorakel.' : total >= 20 ? 'Solide geschätzt.' : total >= 10 ? 'Halbwissen mit Ansage.' : 'Die Hall of Shame wartet.';
+  const q = max ? total / max : 0;
+  const verdict = q >= 0.75 ? 'Altersorakel.' : q >= 0.5 ? 'Solide geschätzt.' : q >= 0.25 ? 'Halbwissen mit Ansage.' : 'Die Hall of Shame wartet.';
   return (
     <View>
       <Logo />
@@ -357,8 +406,9 @@ function Summary({ people, result, today, onReset, player }: { people: Person[];
         <Text style={s.squares}>{squares}</Text>
         <Btn label={copied ? 'Kopiert!' : 'Ergebnis teilen'} onPress={share} />
       </View>
-      <TipsBox day={result.day} title="Die Tipps von heute" todayIso={todayIso} all={all} player={player} />
-      <Eternal all={all} todayIso={todayIso} player={player} />
+      {extra}
+      <TipsBox day={result.day} title="Die Tipps von heute" todayIso={todayIso} all={all} player={player} group={group} />
+      <Eternal all={all} todayIso={todayIso} player={player} group={group} />
       <View style={s.card}>
         {people.map((p, i) => {
           const pts = result.points[i] ?? 0;
@@ -413,6 +463,7 @@ const s = StyleSheet.create({
   logo: { flexDirection: 'row', alignItems: 'flex-end', justifyContent: 'center' },
   logoText: { fontSize: 72, fontWeight: '700', color: C.ink, letterSpacing: 1, lineHeight: 76, marginBottom: 0 },
   candles: { marginLeft: 6 },
+  picked: { fontSize: 18, color: C.flame, fontWeight: '500', marginTop: 6, marginBottom: 4 },
   tagline: { textAlign: 'center', color: C.ink, fontSize: 17, fontWeight: '400', marginTop: 6 },
   card: { backgroundColor: C.card, borderRadius: R.card, padding: 20, marginBottom: 14, borderWidth: 0 },
   kicker: { color: C.soft, fontSize: 14, fontWeight: '500', marginBottom: 8 },
@@ -439,6 +490,11 @@ const s = StyleSheet.create({
   ageLabel: { textAlign: 'center', color: C.soft, marginTop: 18, fontSize: 15 },
   ageBig: { textAlign: 'center', fontSize: 88, fontWeight: '300', color: C.ink, lineHeight: 96, fontVariant: ['tabular-nums'] },
   status: { flexDirection: 'row', gap: 10, marginTop: 6, marginBottom: 14 },
+  loginCell: { width: '31%', flexDirection: 'row' },
+  groupBar: { flexDirection: 'row', gap: 8, marginBottom: 10 },
+  groupBtn: { flex: 1, borderWidth: 1.5, borderColor: C.ink, borderRadius: R.ctl, paddingVertical: 9, alignItems: 'center' },
+  groupBtnOn: { backgroundColor: C.ink },
+  groupTxt: { fontSize: 13, fontWeight: '600', letterSpacing: 2, color: C.ink },
   toggle: { flex: 1, borderWidth: 1.5, borderColor: C.ink, borderRadius: R.ctl, paddingVertical: 12, alignItems: 'center' },
   toggleTxt: { fontSize: 16, fontWeight: '600', color: C.ink },
   pad: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 8 },
