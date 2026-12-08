@@ -193,11 +193,15 @@ function HomeBoards({ today, player, group }: { today: Date; player: Player; gro
 }
 
 function Logo({ claim = true }: { claim?: boolean }) {
+  const king = useContext(KingCtx);
   return (
     <View style={s.logoWrap}>
-      <Text style={s.presents}>MELLON 2000 presents</Text>
+      <Text style={[s.presents, king && { marginBottom: 20 }]}>MELLON 2000 presents</Text>
       <View style={s.logo}>
-        <Text style={s.logoText}>NOSTA</Text>
+        <View>
+          {king && <View style={s.logoCrown} pointerEvents="none"><Crown size={40} /></View>}
+          <Text style={s.logoText}>NOSTA</Text>
+        </View>
         <View style={s.candles}><Candles size={96} /></View>
       </View>
       {claim && <Text style={s.tagline}>Everybody ages. Nobody agrees.</Text>}
@@ -280,7 +284,7 @@ function Home({ today, group, count, answered, onStart, onAdmin, adminLabel, tie
     <View>
       <View style={s.userBar}>
         {king
-          ? <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6 }}><Crown size={20} /><Text style={s.userTxt}>Seid gegrüßt, Eure Geschätztheit</Text></View>
+          ? <Text style={s.userTxt}>Seid gegrüßt, Eure Geschätztheit</Text>
           : <Text style={s.userTxt}>Hallo {player}</Text>}
         <Pressable onPress={onLogout}><Text style={s.userLink}>Abmelden</Text></Pressable>
       </View>
@@ -496,14 +500,15 @@ function Btn({ label, onPress, disabled }: { label: string; onPress: () => void;
 function Toggle({ label, active, color, onPress, crown }: { label: string; active: boolean; color: string; onPress: () => void; crown?: boolean }) {
   return (
     <Pressable onPress={onPress} style={[s.toggle, active && { backgroundColor: color, borderColor: color }]}>
-      {crown && <View style={s.crownTop} pointerEvents="none"><Crown size={32} /></View>}
+      {crown && <View style={s.crownTop} pointerEvents="none"><Crown size={20} /></View>}
       <Text style={[s.toggleTxt, active && { color: '#fff' }]}>{label}</Text>
     </Pressable>
   );
 }
 
 const s = StyleSheet.create({
-  crownTop: { position: 'absolute', top: -21, left: 0, right: 0, alignItems: 'center' },
+  logoCrown: { position: 'absolute', top: -26, left: 0, right: 0, alignItems: 'center', zIndex: 2 },
+  crownTop: { position: 'absolute', top: -17, left: 0, right: 0, alignItems: 'center' },
   root: { flex: 1, backgroundColor: C.bg, overflow: 'hidden' },
   scroll: { flexGrow: 1, paddingHorizontal: 18, paddingTop: 40, paddingBottom: 40 },
   wrap: { width: '100%', maxWidth: 480, alignSelf: 'center' },
