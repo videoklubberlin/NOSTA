@@ -1,6 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
-  AppState, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View,
+  AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -55,8 +55,15 @@ function Game() {
   const [result, setResult] = useState<DayResult>({ day, guesses: [], points: [], finished: false });
   const [editor, setEditor] = useState(false);
   const [player, setPlayer] = useState<Player | null>(null);
-  const [gid, setGid] = useState<GroupId>('mellon');
+  // playGid: hier wird gespielt und gespeichert. view: angezeigte Gruppe (Nele kann zwischen LUSANERO und NITENERO wechseln)
+  const [playGid, setGid] = useState<GroupId>('mellon');
+  const [view, setView] = useState<GroupId | null>(null);
+  const gid = view ?? playGid;
   const group = GROUPS[gid];
+  // Gruppen, in denen der Spieler Mitglied ist (auch verknüpft): nur wer mehrere hat, bekommt den Umschalter
+  const views = player ? (Object.keys(GROUPS) as GroupId[]).filter((g) => GROUPS[g].members.includes(player)) : [];
+  const other = views.length > 1 ? views[(views.indexOf(gid) + 1) % views.length] : undefined;
+  const switchView = other ? () => setView(other === playGid ? null : other) : undefined;
   const [intro, setIntro] = useState(() => shouldShowIntro(isoDay(berlinToday())));
   const idx = result.guesses.length - 1;
   const allRes = useAllResults(gid);
@@ -110,9 +117,9 @@ function Game() {
   // Warten auf die Redaktion: jede Minute neu nachsehen
   useEffect(() => {
     if (screen !== 'home' || people.length > 0 || !player) return;
-    const t = setInterval(() => loadRound(false, player, gid), 60000);
+    const t = setInterval(() => loadRound(false, player, playGid), 60000);
     return () => clearInterval(t);
-  }, [screen, people.length, player, gid, loadRound]);
+  }, [screen, people.length, player, playGid, loadRound]);
 
   useEffect(() => {
     loadPlayer().then((who) => { setPlayer(who); loadRound(wantsAdmin(), who); });
@@ -122,15 +129,15 @@ function Game() {
   const persist = useCallback((r: DayResult) => {
     setResult(r);
     if (!player) return;
-    saveDay(r, player, gid);
+    saveDay(r, player, playGid);
     saveResult({
-      day: r.day, player, group: gid, points: r.points, total: r.points.reduce((a, b) => a + b, 0), finished: r.finished,
+      day: r.day, player, group: playGid, points: r.points, total: r.points.reduce((a, b) => a + b, 0), finished: r.finished,
       guesses: r.guesses, people: (r.people ?? []).map((x) => ({ id: x.id, name: x.name, birth: x.birth, death: x.death })),
     });
-  }, [player, gid]);
+  }, [player, playGid]);
 
   const login = (who: Player, pw: string, g: GroupId) => { saveGroup(g); savePlayer(who, pw); setPlayer(who); setScreen('loading'); loadRound(false, who, g); };
-  const logout = () => { savePlayer(null); setPlayer(null); setScreen('login'); };
+  const logout = () => { savePlayer(null); setPlayer(null); setView(null); setScreen('login'); };
 
   const startQuestion = useCallback(() => {
     // Platzhalter speichern: Abbruch oder Neuladen zählt als „App verlassen“ → 0 Punkte.
@@ -170,7 +177,7 @@ function Game() {
           {screen === 'login' && <Login onLogin={login} />}
                     {screen === 'home' && player && (
             <Home today={today} group={group} count={people.length} answered={result.guesses.length} onStart={startQuestion}
-              player={player} onLogout={logout}
+              player={player} onLogout={logout} onSwitch={switchView} switchTo={other && GROUPS[other].name}
               onAdmin={canOpenAdmin ? () => setScreen('admin') : undefined}
               ties={ed.ties.map((t) => (
                 <Tiebreak key={t.status.day} status={t.status} player={player!} group={gid} showDesc={!group.hideDesc} all={Array.isArray(allRes) ? allRes : null} onDone={ed.refresh} />
@@ -178,7 +185,7 @@ function Game() {
               adminNote={editorNote(ed.role, allowed === 'all', king)} />
           )}
           {screen === 'admin' && (
-            <Admin today={today} group={gid} allowed={canOpenAdmin ? allowed : 'all'} onClose={() => { setScreen('loading'); loadRound(false, player, gid); }} />
+            <Admin today={today} group={gid} allowed={canOpenAdmin ? allowed : 'all'} onClose={() => { setScreen('loading'); loadRound(false, player, playGid); }} />
           )}
           {screen === 'question' && people[idx] && (
             <Question key={idx} person={people[idx]} n={idx + 1} total={people.length} onAnswer={answer} showDesc={!group.hideDesc} seconds={group.timer} />
@@ -188,14 +195,14 @@ function Game() {
               last={idx === people.length - 1} onNext={next} />
           )}
           {screen === 'summary' && (
-            <Summary people={people} result={result} today={today} player={player} group={group} onLogout={logout}
+            <Summary people={people} result={result} today={today} player={player} group={group} onLogout={logout} onSwitch={switchView} switchTo={other && GROUPS[other].name}
               extra={<>
                 {ed.ties.map((t) => (
                   <Tiebreak key={t.status.day} status={t.status} player={player!} group={gid} showDesc={!group.hideDesc} all={Array.isArray(allRes) ? allRes : null} onDone={ed.refresh} />
                 ))}
                 {ed.role && <EditorBox note={editorNote(ed.role, allowed === 'all', king)} king={king} onPress={canOpenAdmin ? () => setScreen('admin') : undefined} />}
               </>}
-              onReset={() => { if (player) Promise.all([saveDay({ day, guesses: [], points: [], finished: false }, player, gid), deleteMyResult(gid, day)]).then(() => { setScreen('loading'); loadRound(false, player, gid); }); }} />
+              onReset={() => { if (player) Promise.all([saveDay({ day, guesses: [], points: [], finished: false }, player, playGid), deleteMyResult(playGid, day)]).then(() => { setScreen('loading'); loadRound(false, player, playGid); }); }} />
           )}
         </View>
       </ScrollView>
@@ -283,7 +290,7 @@ function Login({ onLogin }: { onLogin: (p: Player, pw: string, g: GroupId) => vo
     if (!g) return;
     if (!who) return setErr('Wer bist du?');
     if (!checkPassword(who, pw)) return setErr('Falsches Passwort. Tipp: dein Alter, ausgeschrieben.');
-    // Verknüpfte Spieler (Nele in NITENE) landen in ihrer Heimatgruppe, dort wird gespielt
+    // Verknüpfte Spieler (Nele in NITENERO) landen in ihrer Heimatgruppe, dort wird gespielt
     onLogin(who, needsPassword(who) ? pw : '', GROUPS[g].linked?.[who] ?? g);
   };
   // Wer führt, steht vorne und trägt die Krone
@@ -364,8 +371,17 @@ function EditorBox({ note, king, onPress }: { note: string | null; king: boolean
   );
 }
 
-function Home({ today, group, count, answered, onStart, onAdmin, adminNote, ties, player, onLogout }: {
-  today: Date; group: Group; count: number; answered: number; onStart: () => void; onAdmin?: () => void; adminNote?: string | null; ties?: ReactNode; player: Player; onLogout: () => void;
+// Umschalter für Spieler in zwei Gruppen (Nele): zeigt Ranglisten und Tipps der anderen Gruppe, gespielt wird weiter in der Heimatgruppe
+function GroupSwitch({ to, onPress }: { to: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} style={[s.groupBtn, { flexGrow: 0, flexBasis: 'auto', alignSelf: 'center', paddingHorizontal: 16, marginBottom: 12 }]}>
+      <Text style={s.groupTxt}>Zu {to} wechseln</Text>
+    </Pressable>
+  );
+}
+
+function Home({ today, group, count, answered, onStart, onAdmin, adminNote, ties, player, onLogout, onSwitch, switchTo }: {
+  today: Date; group: Group; count: number; answered: number; onStart: () => void; onAdmin?: () => void; adminNote?: string | null; ties?: ReactNode; player: Player; onLogout: () => void; onSwitch?: () => void; switchTo?: string;
 }) {
   const king = useContext(KingCtx);
   const total = birthdayEstimate(today);
@@ -379,6 +395,7 @@ function Home({ today, group, count, answered, onStart, onAdmin, adminNote, ties
         <Pressable onPress={onLogout}><Text style={s.userLink}>{king ? 'Abdanken' : 'Abmelden'}</Text></Pressable>
       </View>
       <Logo />
+      {onSwitch && <GroupSwitch to={switchTo ?? ''} onPress={onSwitch} />}
       <KingNotice />
       <View style={s.card}>
         <Text style={s.kicker}>{dateText} · Edition Deutschland · {group.name}</Text>
@@ -539,24 +556,14 @@ function Reveal({ person, guess, today, last, onNext, player, index, round }: {
   );
 }
 
-function Summary({ people, result, today, onReset, player, group, extra, onLogout }: { people: Person[]; result: DayResult; today: Date; onReset: () => void; player: Player | null; group: Group; extra?: ReactNode; onLogout: () => void }) {
+function Summary({ people, result, today, onReset, player, group, extra, onLogout, onSwitch, switchTo }: { people: Person[]; result: DayResult; today: Date; onReset: () => void; player: Player | null; group: Group; extra?: ReactNode; onLogout: () => void; onSwitch?: () => void; switchTo?: string }) {
   const king = useContext(KingCtx);
   const total = result.points.reduce((a, b) => a + b, 0);
   const all = useAllResults(group.id);
   const todayIso = isoDay(today);
   const revealed = Array.isArray(all) && isRevealed(result.day, todayIso, all, group.members);
   const max = people.length * 4;
-  const [copied, setCopied] = useState(false);
   const squares = result.points.map((p) => (p === 4 ? '🟩' : p === 2 ? '🟦' : p === 1 ? '🟨' : '⬛')).join('');
-  const shareText = `NOSTA ${today.getDate()}.${today.getMonth() + 1}. · ${total}/${max}\n${squares}\nEverybody ages. Nobody agrees.`;
-  const share = async () => {
-    try {
-      if (Platform.OS === 'web') {
-        await navigator.clipboard.writeText(shareText);
-        setCopied(true);
-      } else await Share.share({ message: shareText });
-    } catch {}
-  };
   const verdictText = verdict(total, max, `${result.day}:${player ?? ''}`, king);
   return (
     <View>
@@ -565,13 +572,13 @@ function Summary({ people, result, today, onReset, player, group, extra, onLogou
         <Pressable onPress={onLogout}><Text style={s.userLink}>{king ? 'Abdanken' : 'Abmelden'}</Text></Pressable>
       </View>
       <Logo />
+      {onSwitch && <GroupSwitch to={switchTo ?? ''} onPress={onSwitch} />}
       {revealed ? (
         <View style={s.card}>
           <Text style={s.kicker}>{king ? 'Das heutige Ergebnis Eurer Geschätztheit' : 'Dein Ergebnis heute'}</Text>
           <Text style={s.totalNum}>{total}<Text style={s.totalMax}> / {max}</Text></Text>
           <Text style={s.h2}>{verdictText}</Text>
           <Text style={s.squares}>{squares}</Text>
-          <Btn label={copied ? 'Kopiert!' : 'Ergebnis teilen'} onPress={share} />
         </View>
       ) : (
         <View style={s.card}>

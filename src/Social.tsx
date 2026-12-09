@@ -18,7 +18,7 @@ export function useAllResults(group: string) {
   useEffect(() => {
     let alive = true;
     setAll('loading');
-    // Verknüpfte Spieler (Robin aus MELLON, Nele aus LUSANE): ihre Ergebnisse aus der Heimatgruppe ab Start dieser Gruppe.
+    // Verknüpfte Spieler (Robin aus MELLON, Nele aus LUSANERO): ihre Ergebnisse aus der Heimatgruppe ab Start dieser Gruppe.
     // Ein hier gespeicherter Eintrag (z. B. nachgetragen) hat Vorrang, die Heimatgruppe füllt nur fehlende Tage.
     const g = GROUPS[group as GroupId];
     const links = Object.entries(g?.linked ?? {}) as [Player, GroupId][];
