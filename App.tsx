@@ -285,7 +285,7 @@ function Login({ onLogin }: { onLogin: (p: Player, pw: string, g: GroupId) => vo
   // Wer führt, steht vorne und trägt die Krone
   const res = useAllResults(g ?? 'mellon');
   const todayIso = isoDay(berlinToday());
-  const order = g ? standings(GROUPS[g], res, todayIso).map((r) => r.p) : [];
+  const order = g ? standings(GROUPS[g], res, todayIso).map((r) => r.p).filter((p) => GROUPS[g].members.includes(p)) : [];
   const kings = g ? leaders(GROUPS[g], res, todayIso) : [];
   return (
     <View>
@@ -613,14 +613,8 @@ function SpectatorView() {
   const base = GROUPS[gid];
   const [day, setDay] = useState(todayIso);
   const [who, setWho] = useState<Player>(ADMIN);
-  const own = useAllResults(gid);
-  // In den anderen Gruppen läuft Robin als Gast mit: seine MELLON-Tipps (gleiche Personen) in Tabelle und Rangliste
-  const mellon = useAllResults('mellon');
-  const guests: Player[] = gid !== 'mellon' && !base.members.includes(ADMIN) ? [ADMIN] : [];
-  const group: Group = { ...base, guests };
-  const all: typeof own = guests.length && Array.isArray(own)
-    ? [...own, ...(Array.isArray(mellon) ? mellon.filter((r) => guests.includes(r.player as Player) && r.day >= base.from) : [])]
-    : own;
+  const group = base;
+  const all = useAllResults(gid);
   const list = Array.isArray(all) ? all : [];
   const days = [todayIso, ...Array.from(new Set(list.map((r) => r.day))).filter((d) => d < todayIso).sort().reverse()];
   const pickGroup = (g: GroupId) => {

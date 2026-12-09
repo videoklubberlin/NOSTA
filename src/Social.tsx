@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { loadAllResults, PlayerResult } from './backend';
 import type { Guess } from './game';
-import { Group, Player, shown } from './players';
+import { Group, GROUPS, GroupId, Player, shown } from './players';
 import { C, ptsColor, R } from './theme';
 import Crown from './Crown';
 import { useKing } from './king';
@@ -15,7 +15,13 @@ export function useAllResults(group: string) {
   useEffect(() => {
     let alive = true;
     setAll('loading');
-    const load = () => loadAllResults(group).then((r) => { if (alive) setAll(r); });
+    // Gäste (Robin): ihre MELLON-Ergebnisse ab Start der Gruppe dazunehmen
+    const g = GROUPS[group as GroupId];
+    const guests = g?.guests ?? [];
+    const load = () => Promise.all([loadAllResults(group), guests.length ? loadAllResults('mellon') : Promise.resolve([])]).then(([r, m]) => {
+      if (!alive) return;
+      setAll(r && guests.length ? [...r, ...(m ?? []).filter((x) => guests.includes(x.player as Player) && x.day >= g.from)] : r);
+    });
     load();
     const t = setInterval(load, 30000);
     return () => { alive = false; clearInterval(t); };
