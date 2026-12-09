@@ -6,20 +6,23 @@ import { shown } from './players';
 import type { FameId } from './fame';
 
 export type BadgeId =
-  | 'punktlandung' | 'zweistellig' | 'douze' | 'hattrick' | 'hellseher' | 'bestatter' | 'thronraeuber' | 'dauerregent' | 'stammgast'
+  | 'punktlandung' | 'zweistellig' | 'douze' | 'hattrick' | 'hellseher' | 'bestatter' | 'thronraeuber' | 'dauerregent' | 'stammgast' | 'gekroent' | 'jahresgast' | 'kaiser'
   | 'nulpoints' | 'lebendig' | 'lazarus' | 'jahrhundert' | 'whodis' | 'fahnenflucht' | 'geteilt'
   | FameId | 'grabstein';
 
 // ehre: Ehrenmedaillen für ein exakt getroffenes Alter bei einer bestimmten Promi-Sorte. Die Regel bleibt geheim.
-export type BadgeDef = { id: BadgeId; name: string; rule: string; kind: 'ruhm' | 'schande' | 'ehre'; line?: string };
+export type BadgeDef = { id: BadgeId; name: string; rule: string; kind: 'goat' | 'ruhm' | 'schande' | 'ehre'; line?: string };
 
 export const BADGES: BadgeDef[] = [
+  { id: 'douze', kind: 'goat', name: 'Douze Points', rule: 'Die volle Punktzahl: jedes Alter exakt getroffen.', line: '„NOSTA, douze points!“' },
+  { id: 'jahresgast', kind: 'goat', name: 'Ganzjahresgast', rule: 'Ein Jahr lang am Stück gespielt.', line: 'Ein ganzes Jahr NOSTA. Respekt.' },
+  { id: 'kaiser', kind: 'goat', name: 'Kaiserkrone', rule: 'Die Krone einen Monat lang (30 Tage am Stück) getragen.', line: 'Aus dem König wird ein Kaiser.' },
   { id: 'punktlandung', kind: 'ruhm', name: 'Punktlandung', rule: 'Ein Alter exakt getroffen (4 Punkte).', line: 'Auf den Tag genau. Fast unheimlich.' },
   { id: 'zweistellig', kind: 'ruhm', name: 'Zweistellig', rule: 'Eine Runde mit 10 Punkten oder mehr.', line: 'Endlich zweistellig.' },
-  { id: 'douze', kind: 'ruhm', name: 'Douze Points', rule: 'Die volle Punktzahl: jedes Alter exakt getroffen.', line: '„NOSTA, douze points!“' },
   { id: 'hattrick', kind: 'ruhm', name: 'Hattrick', rule: 'Dreimal exakt in einer einzigen Runde.', line: 'Drei Volltreffer an einem Tag.' },
   { id: 'hellseher', kind: 'ruhm', name: 'Hellseher', rule: 'Eine ganze Runde ohne einen einzigen 0-Punkte-Tipp.', line: 'Kein einziger Ausrutscher.' },
   { id: 'bestatter', kind: 'ruhm', name: 'Bestatter vom Dienst', rule: '50 Verstorbene richtig als tot getippt.', line: 'Fünfzig Verblichene, alle richtig erkannt.' },
+  { id: 'gekroent', kind: 'ruhm', name: 'Gekrönt', rule: 'Die Krone geholt.', line: 'Eure Geschätztheit!' },
   { id: 'thronraeuber', kind: 'ruhm', name: 'Thronräuber', rule: 'Jemand anderem die Krone abgenommen.', line: 'Die Krone hat den Kopf gewechselt.' },
   { id: 'dauerregent', kind: 'ruhm', name: 'Dauerregent', rule: 'Die Krone 7 Tage am Stück getragen.', line: 'Eine Woche Herrschaft am Stück.' },
   { id: 'stammgast', kind: 'ruhm', name: 'Stammgast', rule: '30 Tage am Stück gespielt.', line: 'Dein Platz am Stammtisch ist reserviert.' },
@@ -139,19 +142,29 @@ export function computeBadges(group: Group, revealed: PlayerResult[], crowns: { 
       prev = d;
       if (run % 30 === 0) add(p, 'stammgast', d);
     }
+    // Ganzjahresgast: 360 Spieltage innerhalb von 365 Kalendertagen
+    const t = days.map((d) => Date.parse(d + 'T12:00:00Z') / 86400000);
+    for (let i = 0, j = 0; j < days.length; j++) {
+      while (t[j] - t[i] > 364) i++;
+      if (j - i + 1 >= 360) { add(p, 'jahresgast', days[j]); i = j + 1; }
+    }
   }
 
   // Krone: Thronräuber (Krone von jemand anderem übernommen), Dauerregent (7 Spieltage am Stück)
   let prevKing: Player | null = null;
+  let lastDayKing: Player | null = null; // Kronenträger am Vortag (null bei Gleichstand)
   const streak: Record<string, number> = {};
   for (const { day, kings } of crowns) {
     const k = kings[0] ?? null;
-    if (day < from) { prevKing = k ?? prevKing; continue; }
+    if (day < from) { prevKing = k ?? prevKing; lastDayKing = k; continue; }
+    if (k && k !== lastDayKing) add(k, 'gekroent', day);
+    lastDayKing = k;
     if (k && prevKing && k !== prevKing) add(k, 'thronraeuber', day);
     for (const p of Object.keys(streak)) if (p !== k) streak[p] = 0;
     if (k) {
       streak[k] = (streak[k] ?? 0) + 1;
       if (streak[k] % 7 === 0) add(k, 'dauerregent', day);
+      if (streak[k] % 30 === 0) add(k, 'kaiser', day);
       prevKing = k;
     }
   }

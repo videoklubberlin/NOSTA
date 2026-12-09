@@ -54,7 +54,7 @@ export function Vitrine({ group, all, todayIso, player }: { group: Group; all: P
   const has = (id: BadgeId) => mine.find((b) => b.id === id);
   const sel = open ? badgeDef(open) : null;
   const selHas = open ? has(open) : undefined;
-  const section = (kind: 'ruhm' | 'schande' | 'ehre', label: string) => (
+  const section = (kind: 'goat' | 'ruhm' | 'schande' | 'ehre', label: string) => (
     <View style={{ marginTop: 12 }}>
       <Text style={s.label}>{label}</Text>
       <View style={s.grid}>
@@ -81,6 +81,7 @@ export function Vitrine({ group, all, todayIso, player }: { group: Group; all: P
       </View>
       {todayIso < BADGES_FROM && <Text style={s.small}>Ab morgen werden Medaillen verliehen. Gezählt wird ab der Runde vom 10.12.</Text>}
       <Text style={s.small}>{who === player ? 'Du hast' : `${who} hat`} {mine.length} von {BADGES.length} Medaillen.</Text>
+      {section('goat', 'GOAT')}
       {section('ruhm', 'Ruhm')}
       {section('ehre', 'Ehrenmedaillen')}
       {section('schande', 'Schande')}
