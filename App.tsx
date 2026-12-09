@@ -8,7 +8,7 @@ import {
 } from './src/game';
 import { DayResult, loadDay, saveDay } from './src/storage';
 import { canEdit, deleteMyResult, inArtifact, loadAllResults, loadSelection, saveResult } from './src/backend';
-import { useEditor, EditorRole } from './src/editor';
+import { ADMIN, useEditor, EditorRole } from './src/editor';
 import Tiebreak from './src/Tiebreak';
 import { autoPicksAsync } from './src/wikidata';
 import { pickTrivia, triviaFor, triviaText } from './src/trivia';
@@ -16,7 +16,7 @@ import { claimFromLines, claimText, pickLines, usageFrom, whoDisFromLines, whoDi
 import { DayStrip, Eternal, isRevealed, leaders, standings, Stats, TipsBox, useAllResults } from './src/Social';
 import Crown from './src/Crown';
 import { KingCtx, useRoyal } from './src/king';
-import { checkGroupPassword, checkPassword, Group, GroupId, GROUPS, groupsOf, loadGroup, loadPlayer, Player, saveGroup, savePlayer } from './src/players';
+import { checkGroupPassword, checkPassword, Group, GroupId, GROUPS, groupsOf, loadGroup, loadPass, loadPlayer, Player, saveGroup, savePlayer } from './src/players';
 import Admin from './src/Admin';
 import Candles from './src/Candles';
 import Backdrop from './src/Backdrop';
@@ -39,7 +39,14 @@ const linkGroup = (): GroupId | null => {
 };
 const wantsAdmin = () => typeof window !== 'undefined' && window.location?.hash === '#admin';
 
+// Eigener Admin-Link /admin: Robin schaut aus Sicht jedes Spielers auf jede Runde (nur lesen)
+const wantsSpectator = () => typeof window !== 'undefined' && /^\/admin\/?$/i.test(window.location?.pathname ?? '');
+
 export default function App() {
+  return wantsSpectator() ? <Spectator /> : <Game />;
+}
+
+function Game() {
   const [today] = useState(() => berlinToday());
   const day = isoDay(today);
   const [people, setPeople] = useState<Person[]>([]);
@@ -555,6 +562,136 @@ function Summary({ people, result, today, onReset, player, group, extra, onLogou
       <Stats all={all} todayIso={todayIso} group={group} />
       <Text style={[s.small, { textAlign: 'center' }]}>{king ? 'Morgen werden neue Untertanen vorgeführt.' : 'Morgen gibt es neue Geburtstagskinder.'}</Text>
     </View>
+  );
+}
+
+// ---------- Admin-Ansicht (/admin): jede Gruppe, jede Runde, aus Sicht jedes Spielers. Nur lesen. ----------
+function Spectator() {
+  const [ok, setOk] = useState<boolean | null>(null);
+  const [pw, setPw] = useState('');
+  const [err, setErr] = useState('');
+  useEffect(() => {
+    Promise.all([loadPlayer(), loadPass()]).then(([p, pass]) => setOk(p === ADMIN && checkPassword(ADMIN, pass)));
+  }, []);
+  const submit = () => {
+    if (!checkPassword(ADMIN, pw)) return setErr('Falsches Passwort.');
+    savePlayer(ADMIN, pw);
+    setOk(true);
+  };
+  return (
+    <View style={s.root}>
+      <StatusBar style="dark" />
+      {ok ? <SpectatorView /> : (
+        <>
+          <Backdrop gold={false} />
+          <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
+            <View style={s.wrap}>
+              <Logo />
+              {ok === false && (
+                <View style={s.card}>
+                  <Text style={s.h1}>Admin-Ansicht</Text>
+                  <Text style={s.body}>Nur für {ADMIN}. Bitte mit deinem Passwort anmelden.</Text>
+                  <TextInput value={pw} onChangeText={(t) => { setPw(t); setErr(''); }} secureTextEntry autoCapitalize="none" autoCorrect={false}
+                    placeholder="dein Alter in Worten" placeholderTextColor={C.soft} style={s.input} onSubmitEditing={submit} />
+                  {!!err && <Text style={[s.small, { color: C.flame }]}>{err}</Text>}
+                  <Btn label="Anmelden" onPress={submit} disabled={!pw} />
+                </View>
+              )}
+            </View>
+          </ScrollView>
+        </>
+      )}
+    </View>
+  );
+}
+
+const GROUP_ORDER: GroupId[] = ['mellon', 'lusanero', 'nitene'];
+
+function SpectatorView() {
+  const todayIso = isoDay(berlinToday());
+  const [gid, setGid] = useState<GroupId>('mellon');
+  const group = GROUPS[gid];
+  const [day, setDay] = useState(todayIso);
+  const [who, setWho] = useState<Player>(ADMIN);
+  const all = useAllResults(gid);
+  const list = Array.isArray(all) ? all : [];
+  const days = [todayIso, ...Array.from(new Set(list.map((r) => r.day))).filter((d) => d < todayIso).sort().reverse()];
+  const pickGroup = (g: GroupId) => {
+    setGid(g); setDay(todayIso);
+    setWho(GROUPS[g].members.includes(ADMIN) ? ADMIN : GROUPS[g].members[0]);
+  };
+  // Stand nach dem gewählten Tag: spätere Runden zählen noch nicht
+  const upto = list.filter((r) => r.day <= day);
+  const view: typeof all = Array.isArray(all) ? upto : all;
+  const kings = leaders(group, upto, todayIso);
+  const king = kings.includes(who);
+  const mine = list.find((r) => r.day === day && r.player === who);
+  const revealed = isRevealed(day, todayIso, list, group.members);
+  const dt = new Date(day + 'T12:00:00');
+  const isToday = day === todayIso;
+  const dayTxt = `${dt.getDate()}.${dt.getMonth() + 1}.`;
+  const title = isToday ? (king ? 'Die Urteile des Tages' : 'Die Tipps von heute') : `${king ? 'Die Urteile vom' : 'Die Tipps vom'} ${dayTxt}`;
+  const n = mine?.people?.length || mine?.points?.length || 0;
+  const total = mine ? Number(mine.total) || 0 : 0;
+  const max = n * 4;
+  const squares = (mine?.points ?? []).map((p) => (p === 4 ? '🟩' : p === 2 ? '🟦' : p === 1 ? '🟨' : '⬛')).join('');
+  const answered = (mine?.guesses ?? []).length;
+
+  return (
+    <KingCtx.Provider value={king}>
+    <LeadersCtx.Provider value={gid === 'mellon' ? kings : []}>
+      <Backdrop gold={king} />
+      <ScrollView contentContainerStyle={s.scroll}>
+        <View style={s.wrap}>
+          <View style={s.userBar}>
+            <Text style={s.userTxt}>Admin-Ansicht · Blick von {who}</Text>
+            <Pressable onPress={() => { if (typeof window !== 'undefined') window.location.href = '/'; }}><Text style={s.userLink}>Zur App</Text></Pressable>
+          </View>
+          <Logo />
+          <View style={s.groupBar}>
+            {GROUP_ORDER.map((id) => (
+              <Pressable key={id} onPress={() => pickGroup(id)} style={[s.groupBtn, gid === id && s.groupBtnOn]}>
+                <Text style={[s.groupTxt, { letterSpacing: 1 }, gid === id && { color: '#fff' }]} numberOfLines={1}>{GROUPS[id].name}</Text>
+              </Pressable>
+            ))}
+          </View>
+          <DayStrip days={days} value={day} onChange={setDay} todayIso={todayIso} />
+          <View style={[s.status, { flexWrap: 'wrap', marginTop: 10, marginBottom: 14 }]}>
+            {group.members.map((p) => (
+              <View key={p} style={s.loginCell}><Toggle label={p} crown={kings.includes(p)} active={who === p} color={C.ink} onPress={() => setWho(p)} /></View>
+            ))}
+          </View>
+          {all === 'loading' ? <Text style={s.soft}>Lade …</Text> : (
+            <>
+              {mine?.finished && revealed ? (
+                <View style={s.card}>
+                  <Text style={s.kicker}>{isToday ? (king ? 'Das heutige Ergebnis Eurer Geschätztheit' : 'Dein Ergebnis heute') : `${king ? 'Das Ergebnis Eurer Geschätztheit' : 'Dein Ergebnis'} am ${dayTxt}`}</Text>
+                  <Text style={s.totalNum}>{total}<Text style={s.totalMax}> / {max}</Text></Text>
+                  <Text style={s.h2}>{verdict(total, max, `${day}:${who}`, king)}</Text>
+                  <Text style={s.squares}>{squares}</Text>
+                </View>
+              ) : mine?.finished ? (
+                <View style={s.card}>
+                  <Text style={s.kicker}>{king ? 'Alle Urteile verkündet' : 'Alle Tipps abgegeben'}</Text>
+                  <Text style={s.h2}>{king ? 'Nun harren Eure Geschätztheit des gemeinen Volkes.' : 'Jetzt heißt es warten.'}</Text>
+                  <Text style={s.body}>{`Ausgewertet wird, sobald alle aus ${group.name} gespielt haben, spätestens um Mitternacht.`}</Text>
+                </View>
+              ) : (
+                <View style={s.card}>
+                  <Text style={s.kicker}>{isToday ? 'Heute' : dayTxt}</Text>
+                  <Text style={s.h2}>{mine ? `${who} spielt gerade (${answered} von ${n} getippt).` : isToday ? `${who} hat heute noch nicht gespielt.` : `${who} hat an diesem Tag nicht gespielt.`}</Text>
+                </View>
+              )}
+              <TipsBox day={day} title={title} todayIso={todayIso} all={view} player={who} group={group} />
+              <Eternal all={view} todayIso={todayIso} player={who} group={group} />
+              <Stats all={view} todayIso={todayIso} group={group} />
+              <Text style={[s.small, { textAlign: 'center' }]}>Nur zum Anschauen. Rangliste und Statistik zeigen den Stand nach dem gewählten Tag.</Text>
+            </>
+          )}
+        </View>
+      </ScrollView>
+    </LeadersCtx.Provider>
+    </KingCtx.Provider>
   );
 }
 
