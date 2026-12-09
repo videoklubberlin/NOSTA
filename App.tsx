@@ -16,7 +16,7 @@ import { claimFromLines, claimText, pickLines, usageFrom, whoDisFromLines, whoDi
 import { DayStrip, Eternal, isRevealed, leaders, standings, Stats, TipsBox, useAllResults } from './src/Social';
 import Crown from './src/Crown';
 import { KingCtx, useRoyal } from './src/king';
-import { checkGroupPassword, checkPassword, Group, GroupId, GROUPS, groupsOf, loadGroup, loadPass, loadPlayer, Player, saveGroup, savePlayer, shown } from './src/players';
+import { checkGroupPassword, checkPassword, Group, GroupId, GROUPS, groupsOf, loadGroup, loadPass, loadPlayer, needsPassword, Player, saveGroup, savePlayer, shown } from './src/players';
 import Admin from './src/Admin';
 import Candles from './src/Candles';
 import Backdrop from './src/Backdrop';
@@ -30,8 +30,8 @@ const MONTHS = ['Januar', 'Februar', 'März', 'April', 'Mai', 'Juni', 'Juli', 'A
 
 type Screen = 'loading' | 'login' | 'home' | 'question' | 'reveal' | 'summary' | 'admin';
 
-// Eigener Link pro Gruppe: /lusane, /nitene, /mellon
-const LINK_GROUPS: Record<string, GroupId> = { lusane: 'lusanero', lusanero: 'lusanero', nitene: 'nitene', mellon: 'mellon' };
+// Eigener Link pro Gruppe: /lusane, /nitene, /mellon, /wohnzimmer
+const LINK_GROUPS: Record<string, GroupId> = { lusane: 'lusanero', lusanero: 'lusanero', nitene: 'nitene', mellon: 'mellon', wohnzimmer: 'wohnzimmer' };
 const linkGroup = (): GroupId | null => {
   if (typeof window === 'undefined' || !window.location) return null;
   const seg = window.location.pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
@@ -281,7 +281,7 @@ function Login({ onLogin }: { onLogin: (p: Player, pw: string, g: GroupId) => vo
     if (!who) return setErr('Wer bist du?');
     if (!checkPassword(who, pw)) return setErr('Falsches Passwort. Tipp: dein Alter, ausgeschrieben.');
     // Verknüpfte Spieler (Nele in NITENE) landen in ihrer Heimatgruppe, dort wird gespielt
-    onLogin(who, pw, GROUPS[g].linked?.[who] ?? g);
+    onLogin(who, needsPassword(who) ? pw : '', GROUPS[g].linked?.[who] ?? g);
   };
   // Wer führt, steht vorne und trägt die Krone
   const res = useAllResults(g ?? 'mellon');
@@ -317,11 +317,15 @@ function Login({ onLogin }: { onLogin: (p: Player, pw: string, g: GroupId) => vo
                 <View key={p} style={s.loginCell}><Toggle label={p} crown={kings.includes(p)} active={who === p} color={C.ink} onPress={() => { setWho(p); setErr(''); }} /></View>
               ))}
             </View>
-            <Text style={s.ageLabelLeft}>Passwort</Text>
-            <TextInput value={pw} onChangeText={(t) => { setPw(t); setErr(''); }} secureTextEntry autoCapitalize="none" autoCorrect={false}
-              placeholder="dein Alter in Worten" placeholderTextColor={C.soft} style={s.input} onSubmitEditing={submit} />
+            {(!who || needsPassword(who)) && (
+              <>
+                <Text style={s.ageLabelLeft}>Passwort</Text>
+                <TextInput value={pw} onChangeText={(t) => { setPw(t); setErr(''); }} secureTextEntry autoCapitalize="none" autoCorrect={false}
+                  placeholder="dein Alter in Worten" placeholderTextColor={C.soft} style={s.input} onSubmitEditing={submit} />
+              </>
+            )}
             {!!err && <Text style={[s.small, { color: C.flame }]}>{err}</Text>}
-            <Btn label="Anmelden" onPress={submit} disabled={!who || !pw} />
+            <Btn label="Anmelden" onPress={submit} disabled={!who || (needsPassword(who) && !pw)} />
           </>
         )}
       </View>
@@ -606,7 +610,7 @@ function Spectator() {
   );
 }
 
-const GROUP_ORDER: GroupId[] = ['mellon', 'lusanero', 'nitene'];
+const GROUP_ORDER: GroupId[] = ['mellon', 'lusanero', 'nitene', 'wohnzimmer'];
 
 function SpectatorView() {
   const todayIso = isoDay(berlinToday());
