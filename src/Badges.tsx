@@ -9,22 +9,28 @@ import type { Group, Player } from './players';
 import { shown } from './players';
 import { isRevealed, leaders } from './Social';
 import { C, R } from './theme';
+import { FameId, useFame } from './fame';
 
 // Medaillen gibt es für Runden ab diesem Tag (davor wird nichts rückwirkend verliehen)
 export const BADGES_FROM = '2026-12-10';
 
 // Medaillen aller Spieler einer Gruppe, nur aus aufgedeckten Runden
-export function groupBadges(group: Group, all: PlayerResult[] | null | 'loading', todayIso: string): Record<string, Earned[]> {
+export function groupBadges(group: Group, all: PlayerResult[] | null | 'loading', todayIso: string, fame: Record<string, FameId[]> = {}): Record<string, Earned[]> {
   if (!Array.isArray(all)) return {};
   const rev = all.filter((r) => isRevealed(r.day, todayIso, all, group.members));
   // Kronenträger nach jedem Spieltag: aus allen Runden (sonst stimmt der Punktestand nicht), verliehen wird ab BADGES_FROM
   const days = Array.from(new Set(rev.map((r) => r.day))).filter((d) => d >= group.from).sort();
   const crowns = [{ day: '', kings: leaders(group, [], todayIso) }, ...days.map((d) => ({ day: d, kings: leaders(group, rev.filter((r) => r.day <= d), todayIso) }))];
-  return computeBadges(group, rev.filter((r) => r.day >= BADGES_FROM), crowns, BADGES_FROM);
+  return computeBadges(group, rev.filter((r) => r.day >= BADGES_FROM), crowns, BADGES_FROM, fame);
 }
 
 export function useGroupBadges(group: Group, all: PlayerResult[] | null | 'loading', todayIso: string) {
-  return useMemo(() => groupBadges(group, all, todayIso), [group, all, todayIso]);
+  // Nur Personen, deren Alter jemand ab BADGES_FROM exakt getroffen hat, brauchen ihre Wikipedia-Kategorien
+  const ids = Array.isArray(all)
+    ? all.filter((r) => r.day >= BADGES_FROM).flatMap((r) => (r.people ?? []).filter((_, i) => Number(r.points?.[i]) === 4).map((p) => p.id))
+    : [];
+  const fame = useFame(ids);
+  return useMemo(() => groupBadges(group, all, todayIso, fame), [group, all, todayIso, fame]);
 }
 
 // Kleine Medaillen neben dem Namen in der Rangliste
@@ -48,7 +54,7 @@ export function Vitrine({ group, all, todayIso, player }: { group: Group; all: P
   const has = (id: BadgeId) => mine.find((b) => b.id === id);
   const sel = open ? badgeDef(open) : null;
   const selHas = open ? has(open) : undefined;
-  const section = (kind: 'ruhm' | 'schande', label: string) => (
+  const section = (kind: 'ruhm' | 'schande' | 'ehre', label: string) => (
     <View style={{ marginTop: 12 }}>
       <Text style={s.label}>{label}</Text>
       <View style={s.grid}>
@@ -76,15 +82,16 @@ export function Vitrine({ group, all, todayIso, player }: { group: Group; all: P
       {todayIso < BADGES_FROM && <Text style={s.small}>Ab morgen werden Medaillen verliehen. Gezählt wird ab der Runde vom 10.12.</Text>}
       <Text style={s.small}>{who === player ? 'Du hast' : `${who} hat`} {mine.length} von {BADGES.length} Medaillen.</Text>
       {section('ruhm', 'Ruhm')}
+      {section('ehre', 'Ehrenmedaillen')}
       {section('schande', 'Schande')}
       {sel ? (
         <View style={s.info}>
           <Text style={s.infoName}>{sel.name}{selHas && selHas.count > 1 ? ` ×${selHas.count}` : ''}</Text>
-          <Text style={s.infoRule}>{sel.rule}</Text>
+          <Text style={s.infoRule}>{sel.kind === 'ehre' ? 'Wofür es die gibt, bleibt geheim.' : sel.rule}</Text>
           {!selHas && <Text style={s.small}>Noch nicht geholt.</Text>}
         </View>
       ) : (
-        <Text style={s.small}>Graue Umrisse sind noch zu holen. Antippen zeigt die Regel.</Text>
+        <Text style={s.small}>Graue Umrisse sind noch zu holen. Antippen zeigt mehr, bei den Ehrenmedaillen nur den Namen.</Text>
       )}
     </View>
   );
@@ -152,7 +159,7 @@ export function NewBadgePopup({ group, all, todayIso, player }: { group: Group; 
         </View>
         <Text style={s.popName}>{def.name}{b.count > 1 ? ` ×${b.count}` : ''}</Text>
         {def.line && <Text style={s.popLine}>{def.line}</Text>}
-        <Text style={[s.small, { textAlign: 'center' }]}>{def.rule}</Text>
+        {def.kind !== 'ehre' && <Text style={[s.small, { textAlign: 'center' }]}>{def.rule}</Text>}
         <Pressable onPress={close} style={s.btn}><Text style={s.btnTxt}>{shame ? 'Mit Würde tragen' : 'Stolz annehmen'}</Text></Pressable>
         {queue.length > 1 && <Text style={[s.small, { textAlign: 'center' }]}>Noch {queue.length - 1} weitere</Text>}
       </View>

@@ -3,12 +3,15 @@
 import type { PlayerResult } from './backend';
 import type { Group, Player } from './players';
 import { shown } from './players';
+import type { FameId } from './fame';
 
 export type BadgeId =
   | 'punktlandung' | 'zweistellig' | 'douze' | 'hattrick' | 'hellseher' | 'bestatter' | 'thronraeuber' | 'dauerregent' | 'stammgast'
-  | 'nulpoints' | 'lebendig' | 'lazarus' | 'jahrhundert' | 'whodis' | 'fahnenflucht' | 'geteilt';
+  | 'nulpoints' | 'lebendig' | 'lazarus' | 'jahrhundert' | 'whodis' | 'fahnenflucht' | 'geteilt'
+  | FameId;
 
-export type BadgeDef = { id: BadgeId; name: string; rule: string; kind: 'ruhm' | 'schande'; line?: string };
+// ehre: Ehrenmedaillen für ein exakt getroffenes Alter bei einer bestimmten Promi-Sorte. Die Regel bleibt geheim.
+export type BadgeDef = { id: BadgeId; name: string; rule: string; kind: 'ruhm' | 'schande' | 'ehre'; line?: string };
 
 export const BADGES: BadgeDef[] = [
   { id: 'punktlandung', kind: 'ruhm', name: 'Punktlandung', rule: 'Ein Alter exakt getroffen (4 Punkte).', line: 'Auf den Tag genau. Fast unheimlich.' },
@@ -27,6 +30,20 @@ export const BADGES: BadgeDef[] = [
   { id: 'whodis', kind: 'schande', name: 'Who dis?-Weltmeister', rule: 'Fünfmal „Who dis?“ in einer Runde.', line: 'Kennst du überhaupt jemanden?' },
   { id: 'fahnenflucht', kind: 'schande', name: 'Fahnenflucht', rule: 'Die App mitten in einer Frage verlassen.', line: 'Einfach abgehauen.' },
   { id: 'geteilt', kind: 'schande', name: 'Geteiltes Leid', rule: 'Exakt denselben falschen Tipp abgegeben wie jemand anderes.', line: 'Gemeinsam daneben ist halb so schlimm.' },
+  { id: 'oscar', kind: 'ehre', name: 'NOSTA-Oscar', rule: 'Alter eines Oscar-Gewinners exakt getroffen.', line: 'And the NOSTA goes to … dir.' },
+  { id: 'grammy', kind: 'ehre', name: 'NOSTA-Grammy', rule: 'Alter eines Grammy-Gewinners exakt getroffen.', line: 'Musik in unseren Ohren.' },
+  { id: 'emmy', kind: 'ehre', name: 'NOSTA-Emmy', rule: 'Alter eines Emmy-Gewinners exakt getroffen.', line: 'Fernsehreif.' },
+  { id: 'fussball', kind: 'ehre', name: 'Goldener Fußball', rule: 'Alter eines Fußballers exakt getroffen.', line: 'Volley ins Kreuzeck.' },
+  { id: 'meisterschale', kind: 'ehre', name: 'Meisterschale', rule: 'Alter eines deutschen Fußballmeisters exakt getroffen.', line: 'Die Schale ist das Ding.' },
+  { id: 'wmpokal', kind: 'ehre', name: 'WM-Pokal', rule: 'Alter eines Fußballweltmeisters exakt getroffen.', line: 'Weltmeisterlich geschätzt.' },
+  { id: 'verdienstkreuz', kind: 'ehre', name: 'Bundesverdienstkreuz', rule: 'Alter eines Politikers exakt getroffen.', line: 'Für besondere Verdienste um das Schätzwesen.' },
+  { id: 'olympia', kind: 'ehre', name: 'Olympia-Gold', rule: 'Alter eines Olympiasiegers exakt getroffen.', line: 'Dabei sein ist nicht alles.' },
+  { id: 'nobel', kind: 'ehre', name: 'NOSTA-Nobelpreis', rule: 'Alter eines Nobelpreisträgers exakt getroffen.', line: 'Für Verdienste um die Menschheit. Und ums Alter.' },
+  { id: 'formel1', kind: 'ehre', name: 'Siegerkranz', rule: 'Alter eines Formel-1-Weltmeisters exakt getroffen.', line: 'Pole Position.' },
+  { id: 'raumfahrt', kind: 'ehre', name: 'Astronautenschwinge', rule: 'Alter eines Raumfahrers exakt getroffen.', line: 'Ein kleiner Tipp für dich, ein großer für NOSTA.' },
+  { id: 'royal', kind: 'ehre', name: 'Diadem', rule: 'Alter eines Royals exakt getroffen.', line: 'Hoheitlich geschätzt.' },
+  { id: 'rocknroll', kind: 'ehre', name: 'Goldene Gitarre', rule: 'Alter eines Mitglieds der Rock and Roll Hall of Fame exakt getroffen.', line: 'Rock and Roll!' },
+  { id: 'komik', kind: 'ehre', name: 'Rote Nase', rule: 'Alter eines Komikers exakt getroffen.', line: 'Wer zuletzt lacht …' },
 ];
 export const badgeDef = (id: BadgeId) => BADGES.find((b) => b.id === id)!;
 
@@ -42,7 +59,7 @@ const nextDay = (d: string) => {
 };
 
 // revealed: nur aufgedeckte Ergebnisse; crowns: Kronenträger nach jedem aufgedeckten Spieltag (aufsteigend)
-export function computeBadges(group: Group, revealed: PlayerResult[], crowns: { day: string; kings: Player[] }[], from = ''): Record<string, Earned[]> {
+export function computeBadges(group: Group, revealed: PlayerResult[], crowns: { day: string; kings: Player[] }[], from = '', fame: Record<string, FameId[]> = {}): Record<string, Earned[]> {
   const out: Record<string, Earned[]> = {};
   const players = shown(group);
   const add = (p: string, id: BadgeId, day: string, n = 1) => {
@@ -73,6 +90,7 @@ export function computeBadges(group: Group, revealed: PlayerResult[], crowns: { 
     gs.forEach((g, i) => {
       const person = people[i];
       if (!g || !person || g.whoDis || g.leftApp) return;
+      if (Number(pts[i]) === 4) for (const f of fame[person.id] ?? []) add(p, f, r.day);
       const dead = !!person.death;
       if (dead && g.alive === false) {
         const before = deadOk[p] ?? 0;
