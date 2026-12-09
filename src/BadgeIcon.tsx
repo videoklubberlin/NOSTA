@@ -216,7 +216,13 @@ function Symbol({ id }: { id: BadgeId }) {
     case 'jahrhundert':
       return <G transform="rotate(-30 20 20)"><Path d="M12 7h16M12 33h16" stroke={W} strokeWidth={3} strokeLinecap="round" /><Path d="M14 8h12q0 8-6 12q6 4 6 12H14q0-8 6-12q-6-4-6-12Z" fill="none" stroke={W} strokeWidth={2.4} strokeLinejoin="round" /><Path d="M16 31h8q-1-5-4-7q-3 2-4 7Z" fill={C.gold} /></G>;
     case 'whodis':
-      return <SvgText x={20} y={31} fontSize={30} fontWeight="700" fill={W} textAnchor="middle">?</SvgText>;
+      // unbeschriebenes Blatt mit Eselsohr
+      return (
+        <G>
+          <Path d="M12 7h12l5 5v21H12Z" fill={W} />
+          <Path d="M24 7v5h5" fill={C.grey} stroke={C.soft} strokeWidth={0.8} strokeLinejoin="round" />
+        </G>
+      );
     case 'fahnenflucht':
       return <G><Rect x={11} y={6} width={2.6} height={29} rx={1.2} fill={W} /><Path d="M13.6 8q5-3 9 0t9 0v12q-5 3-9 0t-9 0Z" fill={W} /></G>;
     case 'geteilt':

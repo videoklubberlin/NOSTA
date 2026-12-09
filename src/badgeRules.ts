@@ -27,7 +27,7 @@ export const BADGES: BadgeDef[] = [
   { id: 'lebendig', kind: 'schande', name: 'Lebendig begraben', rule: 'Fünfmal jemanden für tot gehalten, der noch lebt.', line: 'Fünf Lebende vorzeitig unter die Erde gebracht.' },
   { id: 'lazarus', kind: 'schande', name: 'Lazarus', rule: 'Jemanden für lebendig gehalten, der seit mehr als 20 Jahren tot ist.', line: 'Steh auf und wandle.' },
   { id: 'jahrhundert', kind: 'schande', name: 'Jahrhundertirrtum', rule: 'Bei einem Tipp um 30 Jahre oder mehr daneben.', line: 'Knapp eine Generation daneben.' },
-  { id: 'whodis', kind: 'schande', name: 'Kulturbanause', rule: 'Fünfmal „Who dis?“ in einer Runde.', line: 'Kennst du überhaupt jemanden?' },
+  { id: 'whodis', kind: 'schande', name: 'Unbeschriebenes Blatt', rule: 'Fünfmal „Who dis?“ in einer Runde.', line: 'Kennst du überhaupt jemanden?' },
   { id: 'fahnenflucht', kind: 'schande', name: 'Fahnenflucht', rule: 'Die App mitten in einer Frage verlassen.', line: 'Einfach abgehauen.' },
   { id: 'geteilt', kind: 'schande', name: 'Geteiltes Leid', rule: 'Exakt denselben falschen Tipp abgegeben wie jemand anderes.', line: 'Gemeinsam daneben ist halb so schlimm.' },
   { id: 'oscar', kind: 'ehre', name: 'NOSTA-Oscar', rule: 'Alter eines Oscar-Gewinners exakt getroffen.', line: 'And the NOSTA goes to … dir.' },
