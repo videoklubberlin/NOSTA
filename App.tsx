@@ -15,6 +15,7 @@ import { pickTrivia, triviaFor, triviaText } from './src/trivia';
 import { claimFromLines, claimText, pickLines, usageFrom, whoDisFromLines, whoDisText } from './src/claims';
 import { DayStrip, Eternal, isRevealed, leaders, standings, Stats, TipsBox, useAllResults } from './src/Social';
 import Crown from './src/Crown';
+import { NewBadgePopup, Vitrine } from './src/Badges';
 import { KingCtx, useRoyal } from './src/king';
 import { checkGroupPassword, checkPassword, Group, GroupId, GROUPS, groupsOf, loadGroup, loadPass, loadPlayer, needsPassword, Player, saveGroup, savePlayer, shown } from './src/players';
 import Admin from './src/Admin';
@@ -180,7 +181,7 @@ function Game() {
             <Admin today={today} group={gid} allowed={canOpenAdmin ? allowed : 'all'} onClose={() => { setScreen('loading'); loadRound(false, player, gid); }} />
           )}
           {screen === 'question' && people[idx] && (
-            <Question key={idx} person={people[idx]} n={idx + 1} total={people.length} onAnswer={answer} showDesc={!group.hideDesc} />
+            <Question key={idx} person={people[idx]} n={idx + 1} total={people.length} onAnswer={answer} showDesc={!group.hideDesc} seconds={group.timer} />
           )}
           {screen === 'reveal' && people[idx] && (
             <Reveal person={people[idx]} guess={result.guesses[idx]} today={today} player={player ?? ''} index={idx} round={people}
@@ -198,6 +199,7 @@ function Game() {
           )}
         </View>
       </ScrollView>
+      {(screen === 'home' || screen === 'summary') && !intro && <NewBadgePopup group={group} all={allRes} todayIso={day} player={player} />}
       {intro && <Intro dayIso={day} onDone={() => setIntro(false)} />}
     </View>
     </LeadersCtx.Provider>
@@ -218,6 +220,7 @@ function HomeBoards({ today, player, group }: { today: Date; player: Player; gro
       <DayStrip days={days} value={sel} onChange={setSel} todayIso={todayIso} />
       <TipsBox day={sel} title={title} todayIso={todayIso} all={all} player={player} group={group} />
       <Eternal all={all} todayIso={todayIso} player={player} group={group} />
+      <Vitrine all={all} todayIso={todayIso} player={player} group={group} />
       <Stats all={all} todayIso={todayIso} group={group} />
     </View>
   );
@@ -406,7 +409,7 @@ function Home({ today, group, count, answered, onStart, onAdmin, adminNote, ties
   );
 }
 
-function Question({ person, n, total, onAnswer, showDesc = true }: { person: Person; n: number; total: number; onAnswer: (g: Guess) => void; showDesc?: boolean }) {
+function Question({ person, n, total, onAnswer, showDesc = true, seconds }: { person: Person; n: number; total: number; onAnswer: (g: Guess) => void; showDesc?: boolean; seconds?: number }) {
   const [digits, setDigits] = useState('');
   const [alive, setAlive] = useState<boolean | null>(true); // ohne Haken = lebt
   const [whoDis, setWhoDis] = useState(false);
@@ -433,6 +436,19 @@ function Question({ person, n, total, onAnswer, showDesc = true }: { person: Per
     if (k === '⌫') setDigits((d) => d.slice(0, -1));
     else setDigits((d) => (d.length >= 3 ? d : (d + k).replace(/^0+(?=\d)/, '')));
   };
+  // Timer (nur in Gruppen mit timer): läuft ab, dann zählt, was bis dahin eingetippt ist
+  const [left, setLeft] = useState(seconds ?? 0);
+  useEffect(() => {
+    if (!seconds) return;
+    const end = Date.now() + seconds * 1000;
+    const t = setInterval(() => {
+      const l = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      setLeft(l);
+      if (l <= 0) { clearInterval(t); submit({ timedOut: true }); }
+    }, 200);
+    return () => clearInterval(t);
+  }, [seconds, submit]);
+
   const ready = digits !== '';
   const h = showDesc ? hint(person.desc) : '';
 
@@ -440,9 +456,12 @@ function Question({ person, n, total, onAnswer, showDesc = true }: { person: Per
     <View>
       <View style={s.qHead}>
         <Text style={s.kicker}>{king ? 'Untertan' : 'Person'} {n} von {total}</Text>
+        {!!seconds && <Text style={[s.kicker, left <= 5 && { color: C.flame }]}>{left} s</Text>}
       </View>
       <View style={s.timerTrack}>
-        <View style={[s.timerFill, { width: `${(n - 1) / total * 100}%`, backgroundColor: C.ink }]} />
+        {seconds
+          ? <View style={[s.timerFill, { width: `${(left / seconds) * 100}%`, backgroundColor: left <= 5 ? C.flame : C.ink }]} />
+          : <View style={[s.timerFill, { width: `${(n - 1) / total * 100}%`, backgroundColor: C.ink }]} />}
       </View>
       <View style={s.card}>
         <Text style={s.name}>{person.name}</Text>
@@ -564,6 +583,7 @@ function Summary({ people, result, today, onReset, player, group, extra, onLogou
       {extra}
       <TipsBox day={result.day} title={king ? 'Die Urteile des Tages' : 'Die Tipps von heute'} todayIso={todayIso} all={all} player={player} group={group} />
       <Eternal all={all} todayIso={todayIso} player={player} group={group} />
+      <Vitrine all={all} todayIso={todayIso} player={player} group={group} />
       <Stats all={all} todayIso={todayIso} group={group} />
       <Text style={[s.small, { textAlign: 'center' }]}>{king ? 'Morgen werden neue Untertanen vorgeführt.' : 'Morgen gibt es neue Geburtstagskinder.'}</Text>
     </View>
@@ -690,6 +710,7 @@ function SpectatorView() {
               )}
               <TipsBox day={day} title={title} todayIso={todayIso} all={view} player={who} group={group} />
               <Eternal all={view} todayIso={todayIso} player={who} group={group} />
+              <Vitrine key={`${group.id}:${who}`} all={view} todayIso={todayIso} player={who} group={group} />
               <Stats all={view} todayIso={todayIso} group={group} />
               <Text style={[s.small, { textAlign: 'center' }]}>Nur zum Anschauen. Rangliste und Statistik zeigen den Stand nach dem gewählten Tag.</Text>
             </>

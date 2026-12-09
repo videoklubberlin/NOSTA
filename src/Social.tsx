@@ -9,6 +9,8 @@ import { C, ptsColor, R } from './theme';
 import Crown from './Crown';
 import { useKing } from './king';
 import { About, aboutLine, loadAbout } from './about';
+import { MiniBadges, ShameWall, useGroupBadges } from './Badges';
+import { newest } from './badgeRules';
 
 
 export function useAllResults(group: string) {
@@ -176,6 +178,7 @@ export function Eternal({ all, todayIso, player, group }: { all: PlayerResult[] 
   const king = useKing();
   const rows = standings(group, all, todayIso);
   const kings = leaders(group, all, todayIso);
+  const badges = useGroupBadges(group, all, todayIso);
   return (
     <View style={s.card}>
       <Text style={s.h2}>{king ? 'Ewige Thronfolge' : 'Ewige Rangliste'} · {group.name}</Text>
@@ -184,12 +187,13 @@ export function Eternal({ all, todayIso, player, group }: { all: PlayerResult[] 
         <View key={r.p} style={[s.row, i > 0 && s.line]}>
           <Text style={s.rank}>{i + 1}</Text>
           <View style={{ flex: 1 }}>
-            <View style={{ flexDirection: 'row' }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center' }}>
               <View>
                 {kings.includes(r.p) && <View style={{ position: 'absolute', top: -9, left: -2 }} pointerEvents="none"><Crown size={14} /></View>}
                 <Text style={s.rowName}>{r.p}</Text>
               </View>
               {r.p === player && <Text style={s.rowName}> (du)</Text>}
+              <MiniBadges list={newest(badges[r.p])} />
             </View>
             <Text style={s.rowSub}>Jahr 1{r.days ? ` + ${r.days} ${r.days === 1 ? 'Runde' : 'Runden'} in der App` : ''}</Text>
           </View>
@@ -228,7 +232,7 @@ export function Stats({ all, todayIso, group }: { all: PlayerResult[] | null | '
   const worst = Object.entries(per).sort((a, b) => b[1] - a[1]);
   return (
     <View style={s.card}>
-      <Text style={s.h2}>{king ? 'Königliche Chronik des Grauens' : 'Statistik des Grauens'}</Text>
+      <Text style={s.h2}>{king ? 'Königliche Statiste Liste' : 'Statiste Liste'}</Text>
       <Text style={s.statBig}>{f(n)} Geburtstage geschätzt</Text>
       <Text style={s.statBig}>{f(off)} Jahre daneben</Text>
       <Text style={s.small}>Im Schnitt {(off / n).toLocaleString('de-DE', { maximumFractionDigits: 1 })} Jahre pro Tipp.</Text>
@@ -256,6 +260,7 @@ export function Stats({ all, todayIso, group }: { all: PlayerResult[] | null | '
           <Text style={s.rowPts}>{f(y)} J.</Text>
         </View>
       ))}
+      <ShameWall group={group} all={all} todayIso={todayIso} />
     </View>
   );
 }
