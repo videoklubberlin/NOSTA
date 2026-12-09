@@ -57,16 +57,17 @@ export async function savePlayer(p: Player | null, pw = '') {
 
 // Gruppen: jede mit eigenen Tipps, eigener ewiger Rangliste, eigener Redaktion
 export type GroupId = 'mellon' | 'lusanero' | 'nitene' | 'wohnzimmer';
-export type Group = { id: GroupId; name: string; members: Player[]; start: Partial<Record<Player, number>>; from: string; gate?: string; hideDesc?: boolean; guests?: Player[]; linked?: Partial<Record<Player, GroupId>> };
+export type Group = { id: GroupId; name: string; members: Player[]; start: Partial<Record<Player, number>>; from: string; gate?: string; hideDesc?: boolean; timer?: number; guests?: Player[]; linked?: Partial<Record<Player, GroupId>> };
 // Alle, die in Tabellen und Rangliste auftauchen. Gäste spielen in MELLON 2000 und erscheinen mit diesen Tipps (gleiche Personen) auch hier.
 export const shown = (g: Group): Player[] => [...g.members, ...(g.guests ?? [])];
+// timer: Sekunden pro Frage (MELLON 2000 ohne Timer)
 export const GROUPS: Record<GroupId, Group> = {
   // Season Zero: Punktestand aus der Zeit vor der App. Der 8.12.2026 wurde noch klassisch gespielt.
   // gate: Hash des Gruppen-Passworts („freund“)
   // interne Kennung bleibt „lusanero“, damit gespeicherte Ergebnisse erhalten bleiben
-  lusanero: { id: 'lusanero', name: 'LUSANE', members: ['Lukas', 'Sabrina', 'Nele'], guests: ['Robin'], linked: { Robin: 'mellon' }, start: {}, from: '2026-12-08' },
-  nitene: { id: 'nitene', name: 'NITENE', members: ['Niklas', 'Theresa', 'Nele'], guests: ['Robin'], linked: { Robin: 'mellon', Nele: 'lusanero' }, start: {}, from: '2026-12-08' },
-  wohnzimmer: { id: 'wohnzimmer', name: 'WOHNZIMMER', members: ['Suse', 'Matti', 'Dima', 'Jule', 'Meike'], guests: ['Robin'], linked: { Robin: 'mellon' }, start: {}, from: '2026-12-09' },
+  lusanero: { id: 'lusanero', name: 'LUSANE', timer: 20, members: ['Lukas', 'Sabrina', 'Nele'], guests: ['Robin'], linked: { Robin: 'mellon' }, start: {}, from: '2026-12-08' },
+  nitene: { id: 'nitene', name: 'NITENE', timer: 20, members: ['Niklas', 'Theresa', 'Nele'], guests: ['Robin'], linked: { Robin: 'mellon', Nele: 'lusanero' }, start: {}, from: '2026-12-08' },
+  wohnzimmer: { id: 'wohnzimmer', name: 'WOHNZIMMER', timer: 20, members: ['Suse', 'Matti', 'Dima', 'Jule', 'Meike'], guests: ['Robin'], linked: { Robin: 'mellon' }, start: {}, from: '2026-12-09' },
   mellon: { id: 'mellon', name: 'MELLON 2000', members: ['Robin', 'Nik', 'Flo'], start: { Flo: 99, Robin: 98, Nik: 97 }, from: '2026-12-09', gate: 'w8gae9', hideDesc: true },
 };
 export const checkGroupPassword = (g: GroupId, pw: string) => !GROUPS[g].gate || hash(normalize(pw)) === GROUPS[g].gate;

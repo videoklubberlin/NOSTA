@@ -181,7 +181,7 @@ function Game() {
             <Admin today={today} group={gid} allowed={canOpenAdmin ? allowed : 'all'} onClose={() => { setScreen('loading'); loadRound(false, player, gid); }} />
           )}
           {screen === 'question' && people[idx] && (
-            <Question key={idx} person={people[idx]} n={idx + 1} total={people.length} onAnswer={answer} showDesc={!group.hideDesc} />
+            <Question key={idx} person={people[idx]} n={idx + 1} total={people.length} onAnswer={answer} showDesc={!group.hideDesc} seconds={group.timer} />
           )}
           {screen === 'reveal' && people[idx] && (
             <Reveal person={people[idx]} guess={result.guesses[idx]} today={today} player={player ?? ''} index={idx} round={people}
@@ -409,7 +409,7 @@ function Home({ today, group, count, answered, onStart, onAdmin, adminNote, ties
   );
 }
 
-function Question({ person, n, total, onAnswer, showDesc = true }: { person: Person; n: number; total: number; onAnswer: (g: Guess) => void; showDesc?: boolean }) {
+function Question({ person, n, total, onAnswer, showDesc = true, seconds }: { person: Person; n: number; total: number; onAnswer: (g: Guess) => void; showDesc?: boolean; seconds?: number }) {
   const [digits, setDigits] = useState('');
   const [alive, setAlive] = useState<boolean | null>(true); // ohne Haken = lebt
   const [whoDis, setWhoDis] = useState(false);
@@ -436,6 +436,19 @@ function Question({ person, n, total, onAnswer, showDesc = true }: { person: Per
     if (k === '⌫') setDigits((d) => d.slice(0, -1));
     else setDigits((d) => (d.length >= 3 ? d : (d + k).replace(/^0+(?=\d)/, '')));
   };
+  // Timer (nur in Gruppen mit timer): läuft ab, dann zählt, was bis dahin eingetippt ist
+  const [left, setLeft] = useState(seconds ?? 0);
+  useEffect(() => {
+    if (!seconds) return;
+    const end = Date.now() + seconds * 1000;
+    const t = setInterval(() => {
+      const l = Math.max(0, Math.ceil((end - Date.now()) / 1000));
+      setLeft(l);
+      if (l <= 0) { clearInterval(t); submit({ timedOut: true }); }
+    }, 200);
+    return () => clearInterval(t);
+  }, [seconds, submit]);
+
   const ready = digits !== '';
   const h = showDesc ? hint(person.desc) : '';
 
@@ -443,9 +456,12 @@ function Question({ person, n, total, onAnswer, showDesc = true }: { person: Per
     <View>
       <View style={s.qHead}>
         <Text style={s.kicker}>{king ? 'Untertan' : 'Person'} {n} von {total}</Text>
+        {!!seconds && <Text style={[s.kicker, left <= 5 && { color: C.flame }]}>{left} s</Text>}
       </View>
       <View style={s.timerTrack}>
-        <View style={[s.timerFill, { width: `${(n - 1) / total * 100}%`, backgroundColor: C.ink }]} />
+        {seconds
+          ? <View style={[s.timerFill, { width: `${(left / seconds) * 100}%`, backgroundColor: left <= 5 ? C.flame : C.ink }]} />
+          : <View style={[s.timerFill, { width: `${(n - 1) / total * 100}%`, backgroundColor: C.ink }]} />}
       </View>
       <View style={s.card}>
         <Text style={s.name}>{person.name}</Text>
