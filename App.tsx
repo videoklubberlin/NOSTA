@@ -209,7 +209,7 @@ function Game() {
                 {ed.ties.map((t) => (
                   <Tiebreak key={t.status.day} status={t.status} player={player!} group={gid} showDesc={!group.hideDesc} all={Array.isArray(allRes) ? allRes : null} onDone={ed.refresh} />
                 ))}
-                {ed.role && <EditorBox note={editorNote(ed.role, allowed === 'all', king)} king={king} onPress={canOpenAdmin ? () => setScreen('admin') : undefined} />}
+                {ed.role && <EditorBox card note={editorNote(ed.role, allowed === 'all', king)} king={king} onPress={canOpenAdmin ? () => setScreen('admin') : undefined} />}
               </>}
               onReset={() => { if (player) Promise.all([saveDay({ day, guesses: [], points: [], finished: false }, player, playGid), deleteMyResult(playGid, day)]).then(() => { setScreen('loading'); loadRound(false, player, playGid); }); }} />
           )}
@@ -380,13 +380,26 @@ function editorNote(role: EditorRole | null, admin: boolean, king: boolean): str
     : `Du warst ${g} der Beste, hast aber schon die letzte Runde ausgesucht. Zweimal hintereinander geht nicht, diesmal ist der Zweite dran.`;
 }
 
-function EditorBox({ note, king, onPress }: { note: string | null; king: boolean; onPress?: () => void }) {
+function EditorBox({ note, king, onPress, card }: { note: string | null; king: boolean; onPress?: () => void; card?: boolean }) {
+  const label = king ? 'Hofstaat: Untertanen auswählen' : 'Redaktion: Geburtstagskinder auswählen';
+  // Auf der Ergebnisseite: eigene helle Karte, Text oben, goldener Button darunter
+  if (card) return (
+    <View style={s.card}>
+      <Text style={s.kicker}>{king ? 'Hofstaat für morgen' : 'Redaktion für morgen'}</Text>
+      {note && <Text style={s.body}>{note}</Text>}
+      {onPress && (
+        <Pressable onPress={onPress} style={({ pressed }) => [s.btn, { backgroundColor: C.gold, marginTop: 14 }, pressed && { transform: [{ scale: 0.98 }] }]}>
+          <Text style={[s.btnTxt, { color: C.ink }]}>{label}</Text>
+        </Pressable>
+      )}
+    </View>
+  );
   return (
     <View style={{ marginTop: 14 }}>
       {note && <Text style={[s.small, { textAlign: 'center', marginBottom: onPress ? 8 : 0 }]}>{note}</Text>}
       {onPress && (
         <Pressable onPress={onPress} style={({ pressed }) => [s.adminBtn, { marginTop: 0 }, pressed && { transform: [{ scale: 0.98 }] }]}>
-          <Text style={s.adminBtnTxt}>{king ? 'Hofstaat: Untertanen auswählen' : 'Redaktion: Geburtstagskinder auswählen'}</Text>
+          <Text style={s.adminBtnTxt}>{label}</Text>
         </Pressable>
       )}
     </View>
