@@ -1,4 +1,4 @@
-// Plaketten (Achievements): werden nur aus aufgedeckten Runden berechnet, damit nichts vorab verraten wird.
+// Medaillen (Achievements): werden nur aus aufgedeckten Runden berechnet, damit nichts vorab verraten wird.
 // Keine neuen Daten nötig: alles steckt in den gespeicherten Tipps, Punkten und Personen.
 import type { PlayerResult } from './backend';
 import type { Group, Player } from './players';
@@ -30,7 +30,7 @@ export const BADGES: BadgeDef[] = [
 ];
 export const badgeDef = (id: BadgeId) => BADGES.find((b) => b.id === id)!;
 
-// Ein Eintrag pro Plakette, die jemand hat: wie oft und wann zuletzt verdient
+// Ein Eintrag pro Medaille, die jemand hat: wie oft und wann zuletzt verdient
 export type Earned = { id: BadgeId; count: number; last: string };
 
 const ageOn = (birth: string, day: string) => parseInt(day, 10) - parseInt(birth, 10);
@@ -51,7 +51,7 @@ export function computeBadges(group: Group, revealed: PlayerResult[], crowns: { 
     const e = list.find((x) => x.id === id);
     if (e) { e.count += n; if (day > e.last) e.last = day; } else list.push({ id, count: n, last: day });
   };
-  // Schwellen-Plaketten (50 Tote, 5 Lebende, 30 Tage): Zähler über alle Runden, nach Tag sortiert
+  // Schwellen-Medaillen (50 Tote, 5 Lebende, 30 Tage): Zähler über alle Runden, nach Tag sortiert
   const deadOk: Record<string, number> = {};
   const aliveDead: Record<string, number> = {};
   const rs = revealed.filter((r) => players.includes(r.player as Player)).sort((a, b) => (a.day < b.day ? -1 : a.day > b.day ? 1 : 0));
@@ -139,5 +139,5 @@ export function computeBadges(group: Group, revealed: PlayerResult[], crowns: { 
   return out;
 }
 
-// Die neuesten Plaketten zuerst (für die Rangliste)
+// Die neuesten Medaillen zuerst (für die Rangliste)
 export const newest = (list: Earned[] = [], n = 3) => [...list].sort((a, b) => (a.last < b.last ? 1 : a.last > b.last ? -1 : 0)).slice(0, n);

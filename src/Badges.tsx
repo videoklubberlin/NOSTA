@@ -1,4 +1,4 @@
-// Plaketten in der App: Vitrine (Startseite), Fenster für neue Plaketten, kleine Plaketten in der Rangliste, Schandmauer.
+// Medaillen in der App: Vitrine (Startseite), Fenster für neue Medaillen, kleine Medaillen in der Rangliste, Schandmauer.
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
@@ -10,10 +10,10 @@ import { shown } from './players';
 import { isRevealed, leaders } from './Social';
 import { C, R } from './theme';
 
-// Plaketten gibt es für Runden ab diesem Tag (davor wird nichts rückwirkend verliehen)
+// Medaillen gibt es für Runden ab diesem Tag (davor wird nichts rückwirkend verliehen)
 export const BADGES_FROM = '2026-12-10';
 
-// Plaketten aller Spieler einer Gruppe, nur aus aufgedeckten Runden
+// Medaillen aller Spieler einer Gruppe, nur aus aufgedeckten Runden
 export function groupBadges(group: Group, all: PlayerResult[] | null | 'loading', todayIso: string): Record<string, Earned[]> {
   if (!Array.isArray(all)) return {};
   const rev = all.filter((r) => isRevealed(r.day, todayIso, all, group.members));
@@ -27,7 +27,7 @@ export function useGroupBadges(group: Group, all: PlayerResult[] | null | 'loadi
   return useMemo(() => groupBadges(group, all, todayIso), [group, all, todayIso]);
 }
 
-// Kleine Plaketten neben dem Namen in der Rangliste
+// Kleine Medaillen neben dem Namen in der Rangliste
 export function MiniBadges({ list }: { list: Earned[] }) {
   if (!list.length) return null;
   return (
@@ -37,7 +37,7 @@ export function MiniBadges({ list }: { list: Earned[] }) {
   );
 }
 
-// Vitrine: alle Plaketten eines Spielers, fehlende als graue Umrisse. Antippen zeigt die Regel.
+// Vitrine: alle Medaillen eines Spielers, fehlende als graue Umrisse. Antippen zeigt die Regel.
 export function Vitrine({ group, all, todayIso, player }: { group: Group; all: PlayerResult[] | null | 'loading'; todayIso: string; player: Player | null }) {
   const badges = useGroupBadges(group, all, todayIso);
   const people = shown(group);
@@ -73,8 +73,8 @@ export function Vitrine({ group, all, todayIso, player }: { group: Group; all: P
           </Pressable>
         ))}
       </View>
-      {todayIso < BADGES_FROM && <Text style={s.small}>Ab morgen werden Plaketten verliehen. Gezählt wird ab der Runde vom 10.12.</Text>}
-      <Text style={s.small}>{who === player ? 'Du hast' : `${who} hat`} {mine.length} von {BADGES.length} Plaketten.</Text>
+      {todayIso < BADGES_FROM && <Text style={s.small}>Ab morgen werden Medaillen verliehen. Gezählt wird ab der Runde vom 10.12.</Text>}
+      <Text style={s.small}>{who === player ? 'Du hast' : `${who} hat`} {mine.length} von {BADGES.length} Medaillen.</Text>
       {section('ruhm', 'Ruhm')}
       {section('schande', 'Schande')}
       {sel ? (
@@ -90,7 +90,7 @@ export function Vitrine({ group, all, todayIso, player }: { group: Group; all: P
   );
 }
 
-// Schandmauer (in der Statistik): wie oft wer welche Schande-Plakette geholt hat
+// Schandmauer (in der Statistik): wie oft wer welche Schande-Medaille geholt hat
 export function ShameWall({ group, all, todayIso }: { group: Group; all: PlayerResult[] | null | 'loading'; todayIso: string }) {
   const badges = useGroupBadges(group, all, todayIso);
   const rows = shown(group)
@@ -113,7 +113,7 @@ export function ShameWall({ group, all, todayIso }: { group: Group; all: PlayerR
   );
 }
 
-// Fenster für neu verdiente Plaketten. Merkt sich pro Gerät, Gruppe und Spieler, was schon gezeigt wurde.
+// Fenster für neu verdiente Medaillen. Merkt sich pro Gerät, Gruppe und Spieler, was schon gezeigt wurde.
 const seenKey = (g: string, p: string) => `nosta:badges:${g}:${p}`;
 export function NewBadgePopup({ group, all, todayIso, player }: { group: Group; all: PlayerResult[] | null | 'loading'; todayIso: string; player: Player | null }) {
   const badges = useGroupBadges(group, all, todayIso);
@@ -138,7 +138,7 @@ export function NewBadgePopup({ group, all, todayIso, player }: { group: Group; 
     const seen = Object.fromEntries(mine.map((x) => [x.id, x.count]));
     AsyncStorage.getItem(seenKey(group.id, player)).then((raw) => {
       const old: Record<string, number> = raw ? JSON.parse(raw) : {};
-      // nur die gerade gezeigte Plakette als gesehen markieren
+      // nur die gerade gezeigte Medaille als gesehen markieren
       return AsyncStorage.setItem(seenKey(group.id, player), JSON.stringify({ ...old, [b.id]: seen[b.id] }));
     }).catch(() => {});
     setQueue(queue.slice(1));
@@ -146,7 +146,7 @@ export function NewBadgePopup({ group, all, todayIso, player }: { group: Group; 
   return (
     <View style={s.overlay}>
       <View style={s.pop}>
-        <Text style={s.kicker}>{b.before > 0 ? 'Schon wieder' : 'Neue Plakette'}</Text>
+        <Text style={s.kicker}>{b.before > 0 ? 'Schon wieder' : 'Neue Medaille'}</Text>
         <View style={{ alignItems: 'center', marginVertical: 16 }}>
           <View style={s.bigRing}><BadgeIcon id={b.id} size={140} /></View>
         </View>

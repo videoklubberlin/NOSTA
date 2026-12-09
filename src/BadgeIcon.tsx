@@ -1,4 +1,4 @@
-// Runde Plaketten im Bauhaus-Stil: farbige Scheibe, weißes oder schwarzes Symbol.
+// Runde Medaillen im Bauhaus-Stil: farbige Scheibe, weißes oder schwarzes Symbol.
 import { Text, View } from 'react-native';
 import Svg, { Circle, G, Path, Rect, Text as SvgText } from 'react-native-svg';
 import type { BadgeId } from './badgeRules';
