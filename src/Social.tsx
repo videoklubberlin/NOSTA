@@ -8,6 +8,7 @@ import { Group, GROUPS, GroupId, Player, shown } from './players';
 import { C, ptsColor, R } from './theme';
 import Crown from './Crown';
 import { useKing } from './king';
+import { About, aboutLine, loadAbout } from './about';
 import { MiniBadges, ShameWall, useGroupBadges } from './Badges';
 import { newest } from './badgeRules';
 
@@ -48,12 +49,25 @@ function tip(g?: Guess) {
   return `${g.age}${g.alive === false ? '†' : g.alive == null ? '?' : ''}`;
 }
 
+// Kurzbeschreibungen der Promis (Beruf · bekannt durch) nachladen
+function useAbout(ids: string[]) {
+  const [about, setAbout] = useState<Record<string, About>>({});
+  const key = [...new Set(ids)].sort().join(',');
+  useEffect(() => {
+    let alive = true;
+    if (key) loadAbout(key.split(',')).then((a) => alive && setAbout(a));
+    return () => { alive = false; };
+  }, [key]);
+  return about;
+}
+
 // Tabelle: Promis untereinander, Spieler nebeneinander. Vor der Auswertung nur die eigenen Tipps.
 export function TipsBox({ day, title, todayIso, all, player, group }: {
   day: string; title: string; todayIso: string; all: PlayerResult[] | null | 'loading'; player: Player | null; group: Group;
 }) {
   const king = useKing();
   const PLAYERS = group.members;
+  const about = useAbout(Array.isArray(all) ? all.filter((r) => r.day === day).flatMap((r) => (r.people ?? []).map((x) => x.id)) : []);
   if (all === 'loading') return <View style={s.card}><Text style={s.h2}>{title}</Text><Text style={s.small}>Lade …</Text></View>;
   if (all === null) return <View style={s.card}><Text style={s.h2}>{title}</Text><Text style={s.small}>Gerade keine Verbindung zur Datenbank. Die Tipps erscheinen, sobald sie wieder da ist.</Text></View>;
   const rs = all.filter((r) => r.day === day);
@@ -99,7 +113,10 @@ export function TipsBox({ day, title, todayIso, all, player, group }: {
           </View>
           {people.map((pp, i) => (
             <View key={pp.id} style={[s.mxRow, s.line]}>
-              <Text style={[s.mxName, name]} numberOfLines={2}>{pp.name}</Text>
+              <View style={s.mxNameWrap}>
+                <Text style={[s.mxNameTxt, name]} numberOfLines={2}>{pp.name}</Text>
+                {(() => { const t = aboutLine(about[pp.id], revealed ? pp.birth?.slice(0, 4) : ''); return t ? <Text style={s.mxAbout} numberOfLines={2}>{t}</Text> : null; })()}
+              </View>
               <Text style={[s.mxTruth, truth, { fontWeight: '600' }]}>{revealed ? `${ageOn(pp.birth, day)}${pp.death ? '†' : ''}` : ''}</Text>
               {cols.map((p) => {
                 const r = byP(p);
@@ -302,6 +319,9 @@ const s = StyleSheet.create({
   mxTotalRow: { borderTopWidth: 1.5, borderTopColor: C.ink, marginTop: 2 },
   mxHead: { fontSize: 11, fontWeight: '700', color: C.soft, textTransform: 'uppercase', letterSpacing: 0.5 },
   mxName: { flex: 1, fontSize: 14, color: C.ink, paddingVertical: 4, paddingRight: 4 },
+  mxNameWrap: { flex: 1, paddingVertical: 4, paddingRight: 4 },
+  mxNameTxt: { fontSize: 14, color: C.ink },
+  mxAbout: { fontSize: 11, color: C.soft, lineHeight: 14, marginTop: 1 },
   mxTruth: { width: 40, fontSize: 15, color: C.ink, textAlign: 'center' },
   mxCellWrap: { width: 52, alignSelf: 'stretch', marginVertical: 2, borderRadius: R.key, justifyContent: 'center' },
   mxCell: { width: 52, fontSize: 15, color: C.ink, textAlign: 'center' },
