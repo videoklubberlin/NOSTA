@@ -90,6 +90,14 @@ function Game() {
     }
     // Automatik nur, wenn niemand ausgewählt hat (spart die Abfragen bei Wikipedia)
     const auto = sel.status === 'ok' ? [] : await autoPicksAsync(dayKey(today));
+    // Auf einem anderen Gerät gespielt: die Runde aus der Datenbank übernehmen, statt sie neu anzubieten
+    const mineOnServer = Array.isArray(server) ? server.find((x) => x.day === day && x.player === who && (x.guesses?.length ?? 0) > 0) : undefined;
+    if ((!r || r.guesses.length === 0) && mineOnServer) {
+      const fresh = roundFor(today, sel.selection, auto);
+      const ppl = (mineOnServer.people ?? []).map((p) => fresh.find((f) => f.id === p.id) ?? ({ desc: '', german: true, ...p } as Person));
+      r = { day, guesses: mineOnServer.guesses ?? [], points: mineOnServer.points, finished: mineOnServer.finished, people: ppl.length ? ppl : fresh };
+      await saveDay(r, who, gg);
+    }
     if (r && r.guesses.length > 0) {
       // Wer schon angefangen hat, behält seine Runde. Neuladen während einer Frage zählt 0 Punkte.
       setPeople(r.people?.length ? r.people : roundFor(today, sel.selection, auto));
