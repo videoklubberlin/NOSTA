@@ -213,6 +213,7 @@ function Game() {
               </>}
               onReset={() => { if (player) Promise.all([saveDay({ day, guesses: [], points: [], finished: false }, player, playGid), deleteMyResult(playGid, day)]).then(() => { setScreen('loading'); loadRound(false, player, playGid); }); }} />
           )}
+          {screen !== 'question' && screen !== 'loading' && <Impressum />}
         </View>
       </ScrollView>
       {(screen === 'home' || screen === 'summary') && !intro && <NewBadgePopup group={group} all={allRes} todayIso={day} player={player} />}
@@ -278,6 +279,18 @@ function Logo({ claim = true }: { claim?: boolean }) {
         </View>
       </View>
       {claim && <Text style={s.tagline}>Everybody ages. Nobody agrees.</Text>}
+    </View>
+  );
+}
+
+// Impressum am Seitenende
+function Impressum() {
+  return (
+    <View style={{ marginTop: 28, marginBottom: 12, alignItems: 'center' }}>
+      <Text style={[s.small, { fontWeight: '700', marginBottom: 4 }]}>Impressum</Text>
+      {[['Chief Executive Officer', 'Florian'], ['Chief Legal Officer', 'Niklas'], ['Chief Technical Officer', 'Robin']].map(([r, n]) => (
+        <Text key={r} style={[s.small, { textAlign: 'center' }]}>{r} – {n}</Text>
+      ))}
     </View>
   );
 }
