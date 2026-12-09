@@ -17,6 +17,7 @@ import { DayStrip, Eternal, isRevealed, leaders, standings, Stats, TipsBox, useA
 import Crown from './src/Crown';
 import { NewBadgePopup, Vitrine } from './src/Badges';
 import { KingCtx, useRoyal } from './src/king';
+import { tomorrowLine } from './src/tomorrow';
 import { checkGroupPassword, checkPassword, Group, GroupId, GROUPS, groupsOf, loadGroup, loadPass, loadPlayer, needsPassword, Player, saveGroup, savePlayer, shown } from './src/players';
 import Admin from './src/Admin';
 import Candles from './src/Candles';
@@ -585,14 +586,18 @@ function Summary({ people, result, today, onReset, player, group, extra, onLogou
           <Text style={s.kicker}>{king ? 'Alle Urteile verkündet' : 'Alle Tipps abgegeben'}</Text>
           <Text style={s.h2}>{king ? 'Nun harren Eure Geschätztheit des gemeinen Volkes.' : 'Jetzt heißt es warten.'}</Text>
           <Text style={s.body}>{king ? `Verkündet wird, sobald auch die übrigen Untertanen von ${group.name} gespielt haben, spätestens wenn um Mitternacht die Glocken läuten. Dann werden die wahren Zahlen und die Punkte verlesen.` : `Ausgewertet wird, sobald alle aus ${group.name} gespielt haben, spätestens um Mitternacht. Dann erscheinen die echten Zahlen und die Punkte.`}</Text>
+          {group.id === 'mellon' && <Text style={s.body}>{king ? 'Wer heute obsiegt, darf gleich danach die Untertanen für morgen auswählen.' : 'Wer heute gewinnt, kann direkt danach hier die Geburtstagskinder für morgen auswählen.'}</Text>}
         </View>
       )}
+      <View style={[s.card, { alignItems: 'center' }]}>
+        <Text style={s.kicker}>{king ? 'Bis morgen, Eure Geschätztheit' : 'Bis morgen'}</Text>
+        <Text style={[s.h2, { textAlign: 'center' }]}>{tomorrowLine(result.day)}</Text>
+      </View>
       {extra}
       <TipsBox day={result.day} title={king ? 'Die Urteile des Tages' : 'Die Tipps von heute'} todayIso={todayIso} all={all} player={player} group={group} />
       <Eternal all={all} todayIso={todayIso} player={player} group={group} />
       <Vitrine all={all} todayIso={todayIso} player={player} group={group} />
       <Stats all={all} todayIso={todayIso} group={group} />
-      <Text style={[s.small, { textAlign: 'center' }]}>{king ? 'Morgen werden neue Untertanen vorgeführt.' : 'Morgen gibt es neue Geburtstagskinder.'}</Text>
     </View>
   );
 }
