@@ -112,10 +112,10 @@ export function TipsBox({ day, title, todayIso, all, player, group }: {
             {cols.map((p) => <Text key={p} style={[s.mxCell, cell, s.mxHead, cpt && s.mxHeadS]} numberOfLines={1}>{p}</Text>)}
           </View>
           {people.map((pp, i) => (
-            <View key={pp.id} style={[s.mxRow, s.line]}>
+            <View key={pp.id} style={s.line}>
+            <View style={s.mxRow}>
               <View style={s.mxNameWrap}>
                 <Text style={[s.mxNameTxt, name]} numberOfLines={2}>{pp.name}</Text>
-                {(() => { const t = aboutLine(about[pp.id], revealed ? pp.birth?.slice(0, 4) : ''); return t ? <Text style={s.mxAbout} numberOfLines={2}>{t}</Text> : null; })()}
               </View>
               <Text style={[s.mxTruth, truth, { fontWeight: '600' }]}>{revealed ? `${ageOn(pp.birth, day)}${pp.death ? '†' : ''}` : ''}</Text>
               {cols.map((p) => {
@@ -134,6 +134,9 @@ export function TipsBox({ day, title, todayIso, all, player, group }: {
                   </View>
                 );
               })}
+            </View>
+            {/* Beschreibung als eigene Zeile über die ganze Breite, damit auf dem Handy nichts abgeschnitten wird */}
+            {(() => { const t = aboutLine(about[pp.id], revealed ? pp.birth?.slice(0, 4) : ''); return t ? <Text style={s.mxAboutFull}>{t}</Text> : null; })()}
             </View>
           ))}
           {revealed && (
@@ -322,6 +325,7 @@ const s = StyleSheet.create({
   mxNameWrap: { flex: 1, paddingVertical: 4, paddingRight: 4 },
   mxNameTxt: { fontSize: 14, color: C.ink },
   mxAbout: { fontSize: 11, color: C.soft, lineHeight: 14, marginTop: 1 },
+  mxAboutFull: { fontSize: 11, color: C.soft, lineHeight: 14, marginTop: -2, marginBottom: 6 },
   mxTruth: { width: 40, fontSize: 15, color: C.ink, textAlign: 'center' },
   mxCellWrap: { width: 52, alignSelf: 'stretch', marginVertical: 2, borderRadius: R.key, justifyContent: 'center' },
   mxCell: { width: 52, fontSize: 15, color: C.ink, textAlign: 'center' },
