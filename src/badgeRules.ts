@@ -8,7 +8,7 @@ import type { FameId } from './fame';
 export type BadgeId =
   | 'punktlandung' | 'zweistellig' | 'douze' | 'hattrick' | 'hellseher' | 'bestatter' | 'thronraeuber' | 'dauerregent' | 'stammgast'
   | 'nulpoints' | 'lebendig' | 'lazarus' | 'jahrhundert' | 'whodis' | 'fahnenflucht' | 'geteilt'
-  | FameId;
+  | FameId | 'grabstein';
 
 // ehre: Ehrenmedaillen für ein exakt getroffenes Alter bei einer bestimmten Promi-Sorte. Die Regel bleibt geheim.
 export type BadgeDef = { id: BadgeId; name: string; rule: string; kind: 'ruhm' | 'schande' | 'ehre'; line?: string };
@@ -36,11 +36,12 @@ export const BADGES: BadgeDef[] = [
   { id: 'fussball', kind: 'ehre', name: 'Goldener Fußball', rule: 'Alter eines Fußballers exakt getroffen.', line: 'Volley ins Kreuzeck.' },
   { id: 'meisterschale', kind: 'ehre', name: 'Meisterschale', rule: 'Alter eines deutschen Fußballmeisters exakt getroffen.', line: 'Die Schale ist das Ding.' },
   { id: 'wmpokal', kind: 'ehre', name: 'WM-Pokal', rule: 'Alter eines Fußballweltmeisters exakt getroffen.', line: 'Weltmeisterlich geschätzt.' },
-  { id: 'verdienstkreuz', kind: 'ehre', name: 'Bundesverdienstkreuz', rule: 'Alter eines Politikers exakt getroffen.', line: 'Für besondere Verdienste um das Schätzwesen.' },
+  { id: 'verdienstkreuz', kind: 'ehre', name: 'Bundesverdienstkreuz', rule: 'Alter eines deutschen Politikers exakt getroffen.', line: 'Für besondere Verdienste um das Schätzwesen.' },
   { id: 'olympia', kind: 'ehre', name: 'Olympia-Gold', rule: 'Alter eines Olympiasiegers exakt getroffen.', line: 'Dabei sein ist nicht alles.' },
   { id: 'nobel', kind: 'ehre', name: 'NOSTA-Nobelpreis', rule: 'Alter eines Nobelpreisträgers exakt getroffen.', line: 'Für Verdienste um die Menschheit. Und ums Alter.' },
-  { id: 'formel1', kind: 'ehre', name: 'Siegerkranz', rule: 'Alter eines Formel-1-Weltmeisters exakt getroffen.', line: 'Pole Position.' },
-  { id: 'raumfahrt', kind: 'ehre', name: 'Astronautenschwinge', rule: 'Alter eines Raumfahrers exakt getroffen.', line: 'Ein kleiner Tipp für dich, ein großer für NOSTA.' },
+  { id: 'formel1', kind: 'ehre', name: 'Zielflagge', rule: 'Alter eines Formel-1-Fahrers exakt getroffen.', line: 'Pole Position.' },
+  { id: 'uno', kind: 'ehre', name: 'UNO-Flagge', rule: 'Alter eines internationalen Politikers exakt getroffen.', line: 'Diplomatisch einwandfrei geschätzt.' },
+  { id: 'grabstein', kind: 'ehre', name: 'Goldener Grabstein', rule: 'Alter eines Verstorbenen exakt getroffen.', line: 'Ruhe in Frieden. Auf den Tag genau.' },
   { id: 'royal', kind: 'ehre', name: 'Diadem', rule: 'Alter eines Royals exakt getroffen.', line: 'Hoheitlich geschätzt.' },
   { id: 'rocknroll', kind: 'ehre', name: 'Goldene Gitarre', rule: 'Alter eines Mitglieds der Rock and Roll Hall of Fame exakt getroffen.', line: 'Rock and Roll!' },
   { id: 'komik', kind: 'ehre', name: 'Rote Nase', rule: 'Alter eines Komikers exakt getroffen.', line: 'Wer zuletzt lacht …' },
@@ -90,7 +91,10 @@ export function computeBadges(group: Group, revealed: PlayerResult[], crowns: { 
     gs.forEach((g, i) => {
       const person = people[i];
       if (!g || !person || g.whoDis || g.leftApp) return;
-      if (Number(pts[i]) === 4) for (const f of fame[person.id] ?? []) add(p, f, r.day);
+      if (Number(pts[i]) === 4) {
+        for (const f of fame[person.id] ?? []) add(p, f, r.day);
+        if (person.death) add(p, 'grabstein', r.day);
+      }
       const dead = !!person.death;
       if (dead && g.alive === false) {
         const before = deadOk[p] ?? 0;

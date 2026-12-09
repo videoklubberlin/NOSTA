@@ -9,7 +9,7 @@ const BG: Record<BadgeId, string> = {
   punktlandung: C.green, zweistellig: C.mint, douze: C.gold, hattrick: C.green, hellseher: C.mint, bestatter: C.gold,
   thronraeuber: C.gold, dauerregent: C.ink, stammgast: C.flame,
   oscar: C.ink, grammy: C.ink, emmy: C.mint, fussball: C.green, meisterschale: C.green, wmpokal: C.green, verdienstkreuz: C.ink,
-  olympia: C.mint, nobel: C.ink, formel1: C.flame, raumfahrt: C.mint, royal: C.flame, rocknroll: C.ink, komik: C.gold,
+  olympia: C.mint, nobel: C.ink, formel1: C.flame, uno: C.mint, grabstein: C.ink, royal: C.flame, rocknroll: C.ink, komik: C.gold,
   nulpoints: C.ink, lebendig: C.soft, lazarus: C.ink, jahrhundert: C.flame, whodis: C.soft, fahnenflucht: C.ink, geteilt: C.soft,
 };
 
@@ -147,14 +147,24 @@ function Symbol({ id }: { id: BadgeId }) {
           {[0, 1, 2].map((r) => [0, 1, 2, 3, 4, 5].map((c) => ((r + c) % 2 === 0 ? <Rect key={`${r}${c}`} x={12.4 + c * 3} y={8 + r * 4} width={3} height={4} fill={C.ink} /> : null)))}
         </G>
       );
-    case 'raumfahrt':
-      // Rakete
+    case 'uno':
+      // hellblaue Flagge mit weißem Kranz und Weltkugel
       return (
         <G>
-          <Path d="M20 5q6 6 5 18h-10q-1-12 5-18Z" fill={W} />
-          <Circle cx={20} cy={14} r={2.4} fill={C.mint} stroke={C.ink} strokeWidth={1} />
-          <Path d="M15 18l-4 7h4Z M25 18l4 7h-4Z" fill={C.flame} />
-          <Path d="M17 24h6l-3 9Z" fill={C.gold} />
+          <Rect x={8} y={6} width={2.2} height={29} rx={1} fill={W} />
+          <Rect x={10.2} y={8} width={23} height={16} rx={1} fill="#5B92E5" stroke={W} strokeWidth={1} />
+          <Circle cx={21.7} cy={16} r={3.6} fill="none" stroke={W} strokeWidth={1.1} />
+          <Path d="M18.1 16h7.2M21.7 12.4v7.2" stroke={W} strokeWidth={0.8} />
+          <Path d="M16.5 14q-.5 4 2.5 6.5M26.9 14q.5 4-2.5 6.5" stroke={W} strokeWidth={1.1} fill="none" strokeLinecap="round" />
+        </G>
+      );
+    case 'grabstein':
+      // goldener Grabstein mit Kreuz
+      return (
+        <G>
+          <Rect x={7} y={31} width={26} height={3} rx={1} fill={C.soft} />
+          <Path d="M11 32V15a9 9 0 0 1 18 0v17Z" fill={C.gold} stroke={W} strokeWidth={1} />
+          <Path d="M20 12v13M16 16.5h8" stroke={C.ink} strokeWidth={2.2} strokeLinecap="round" />
         </G>
       );
     case 'royal':

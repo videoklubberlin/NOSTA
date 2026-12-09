@@ -5,7 +5,7 @@ import { useEffect, useState } from 'react';
 
 export type FameId =
   | 'oscar' | 'grammy' | 'emmy' | 'fussball' | 'meisterschale' | 'wmpokal' | 'verdienstkreuz'
-  | 'olympia' | 'nobel' | 'formel1' | 'raumfahrt' | 'royal' | 'rocknroll' | 'komik';
+  | 'olympia' | 'nobel' | 'formel1' | 'uno' | 'royal' | 'rocknroll' | 'komik';
 
 // Kategorie-Anfänge in der deutschen Wikipedia (ohne „Kategorie:“)
 const RULES: [FameId, string[]][] = [
@@ -15,11 +15,9 @@ const RULES: [FameId, string[]][] = [
   ['fussball', ['Fußballspieler (', 'Fußballnationalspieler (']],
   ['meisterschale', ['Deutscher Meister (Fußball)']],
   ['wmpokal', ['Fußballweltmeister']],
-  ['verdienstkreuz', ['Politiker (']],
   ['olympia', ['Olympiasieger (']],
   ['nobel', ['Nobelpreisträger']],
-  ['formel1', ['Formel-1-Weltmeister']],
-  ['raumfahrt', ['Raumfahrer (']],
+  ['formel1', ['Formel-1-Rennfahrer', 'Formel-1-Weltmeister']],
   ['royal', ['Prinz (', 'Prinzessin (', 'König (', 'Königin (', 'Kaiser (', 'Monarch (']],
   ['rocknroll', ['Mitglied der Rock and Roll Hall of Fame']],
   ['komik', ['Komiker']],
@@ -27,10 +25,13 @@ const RULES: [FameId, string[]][] = [
 
 export function fameOf(categories: string[]): FameId[] {
   const cats = categories.map((c) => c.replace(/^Kategorie:/, ''));
-  return RULES.filter(([, pre]) => cats.some((c) => pre.some((p) => c.startsWith(p)))).map(([id]) => id);
+  const out = RULES.filter(([, pre]) => cats.some((c) => pre.some((p) => c.startsWith(p)))).map(([id]) => id);
+  // Politiker: Deutsche bekommen das Bundesverdienstkreuz, alle anderen die UNO-Flagge
+  if (cats.some((c) => c.startsWith('Politiker ('))) out.push(cats.includes('Deutscher') ? 'verdienstkreuz' : 'uno');
+  return out;
 }
 
-const KEY = (id: string) => `nosta:fame:v1:${id}`;
+const KEY = (id: string) => `nosta:fame:v2:${id}`;
 const mem: Record<string, FameId[]> = {};
 const pending: Record<string, Promise<void>> = {};
 
