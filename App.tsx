@@ -16,7 +16,7 @@ import { claimFromLines, claimText, pickLines, usageFrom, whoDisFromLines, whoDi
 import { DayStrip, Eternal, isRevealed, leaders, standings, Stats, TipsBox, useAllResults } from './src/Social';
 import Crown from './src/Crown';
 import { KingCtx, useRoyal } from './src/king';
-import { checkGroupPassword, checkPassword, Group, GroupId, GROUPS, groupsOf, loadGroup, loadPass, loadPlayer, Player, saveGroup, savePlayer } from './src/players';
+import { checkGroupPassword, checkPassword, Group, GroupId, GROUPS, groupsOf, loadGroup, loadPass, loadPlayer, Player, saveGroup, savePlayer, shown } from './src/players';
 import Admin from './src/Admin';
 import Candles from './src/Candles';
 import Backdrop from './src/Backdrop';
@@ -610,15 +610,22 @@ const GROUP_ORDER: GroupId[] = ['mellon', 'lusanero', 'nitene'];
 function SpectatorView() {
   const todayIso = isoDay(berlinToday());
   const [gid, setGid] = useState<GroupId>('mellon');
-  const group = GROUPS[gid];
+  const base = GROUPS[gid];
   const [day, setDay] = useState(todayIso);
   const [who, setWho] = useState<Player>(ADMIN);
-  const all = useAllResults(gid);
+  const own = useAllResults(gid);
+  // In den anderen Gruppen läuft Robin als Gast mit: seine MELLON-Tipps (gleiche Personen) in Tabelle und Rangliste
+  const mellon = useAllResults('mellon');
+  const guests: Player[] = gid !== 'mellon' && !base.members.includes(ADMIN) ? [ADMIN] : [];
+  const group: Group = { ...base, guests };
+  const all: typeof own = guests.length && Array.isArray(own)
+    ? [...own, ...(Array.isArray(mellon) ? mellon.filter((r) => guests.includes(r.player as Player) && r.day >= base.from) : [])]
+    : own;
   const list = Array.isArray(all) ? all : [];
   const days = [todayIso, ...Array.from(new Set(list.map((r) => r.day))).filter((d) => d < todayIso).sort().reverse()];
   const pickGroup = (g: GroupId) => {
     setGid(g); setDay(todayIso);
-    setWho(GROUPS[g].members.includes(ADMIN) ? ADMIN : GROUPS[g].members[0]);
+    setWho(ADMIN);
   };
   // Stand nach dem gewählten Tag: spätere Runden zählen noch nicht
   const upto = list.filter((r) => r.day <= day);
@@ -657,7 +664,7 @@ function SpectatorView() {
           </View>
           <DayStrip days={days} value={day} onChange={setDay} todayIso={todayIso} />
           <View style={[s.status, { flexWrap: 'wrap', marginTop: 10, marginBottom: 14 }]}>
-            {group.members.map((p) => (
+            {shown(group).map((p) => (
               <View key={p} style={s.loginCell}><Toggle label={p} crown={kings.includes(p)} active={who === p} color={C.ink} onPress={() => setWho(p)} /></View>
             ))}
           </View>

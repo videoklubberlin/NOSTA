@@ -49,7 +49,9 @@ export async function savePlayer(p: Player | null, pw = '') {
 
 // Gruppen: jede mit eigenen Tipps, eigener ewiger Rangliste, eigener Redaktion
 export type GroupId = 'mellon' | 'lusanero' | 'nitene';
-export type Group = { id: GroupId; name: string; members: Player[]; start: Partial<Record<Player, number>>; from: string; gate?: string; hideDesc?: boolean };
+export type Group = { id: GroupId; name: string; members: Player[]; start: Partial<Record<Player, number>>; from: string; gate?: string; hideDesc?: boolean; guests?: Player[] };
+// Alle, die in Tabellen und Rangliste auftauchen (Gäste nur in der Admin-Ansicht)
+export const shown = (g: Group): Player[] => [...g.members, ...(g.guests ?? [])];
 export const GROUPS: Record<GroupId, Group> = {
   // Season Zero: Punktestand aus der Zeit vor der App. Der 8.12.2026 wurde noch klassisch gespielt.
   // gate: Hash des Gruppen-Passworts („freund“)
