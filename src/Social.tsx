@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { loadAllResults, PlayerResult } from './backend';
 import type { Guess } from './game';
-import { Group, Player } from './players';
+import { Group, Player, shown } from './players';
 import { C, ptsColor, R } from './theme';
 import Crown from './Crown';
 import { useKing } from './king';
@@ -51,7 +51,7 @@ export function TipsBox({ day, title, todayIso, all, player, group }: {
   const iDone = !!mine?.finished; // wer selbst fertig ist, darf die Tipps der anderen sehen (echte Alter erst, wenn alle durch sind)
   const people = (revealed ? rs.find((r) => r.people?.length)?.people : mine?.people) ?? [];
   // Spalten: ich zuerst, dann die anderen
-  const cols = [...PLAYERS].sort((a, b) => (a === player ? -1 : b === player ? 1 : 0));
+  const cols = [...shown(group)].sort((a, b) => (a === player ? -1 : b === player ? 1 : 0));
 
   return (
     <View style={s.card}>
@@ -122,7 +122,7 @@ export function TipsBox({ day, title, todayIso, all, player, group }: {
 // Ewiger Punktestand je Spieler (Startwerte + aufgedeckte Runden), absteigend sortiert
 export function standings(group: Group, all: PlayerResult[] | null | 'loading', todayIso: string) {
   const list = Array.isArray(all) ? all : [];
-  return group.members.map((p) => {
+  return shown(group).map((p) => {
     let pts = group.start[p] ?? 0;
     let days = 0;
     for (const r of list) {
@@ -134,7 +134,8 @@ export function standings(group: Group, all: PlayerResult[] | null | 'loading', 
 }
 // Spitzenreiter: genau einer. Bei Gleichstand an der Spitze oder ohne Punkte bekommt niemand die Krone.
 export function leaders(group: Group, all: PlayerResult[] | null | 'loading', todayIso: string): Player[] {
-  const rows = standings(group, all, todayIso);
+  // Gäste bekommen keine Krone
+  const rows = standings(group, all, todayIso).filter((r) => group.members.includes(r.p));
   if (!rows.length || rows[0].pts <= 0) return [];
   if (rows.length > 1 && rows[1].pts === rows[0].pts) return [];
   return [rows[0].p];
@@ -175,7 +176,7 @@ export function Stats({ all, todayIso, group }: { all: PlayerResult[] | null | '
   const rev = all.filter((r) => isRevealed(r.day, todayIso, all, group.members));
   let n = 0, off = 0;
   const cnt: Record<number, number> = { 4: 0, 2: 0, 1: 0, 0: 0 };
-  const per: Record<string, number> = Object.fromEntries(group.members.map((p) => [p, 0]));
+  const per: Record<string, number> = Object.fromEntries(shown(group).map((p) => [p, 0]));
   for (const r of rev) {
     (r.guesses ?? []).forEach((g, i) => {
       const person = r.people?.[i];
