@@ -16,7 +16,7 @@ export function useAllResults(group: string) {
     let alive = true;
     setAll('loading');
     // Verknüpfte Spieler (Robin aus MELLON, Nele aus LUSANE): ihre Ergebnisse aus der Heimatgruppe ab Start dieser Gruppe.
-    // Nur für Tage ohne Heimat-Ergebnis bleibt ein hier gespeicherter Eintrag stehen.
+    // Ein hier gespeicherter Eintrag (z. B. nachgetragen) hat Vorrang, die Heimatgruppe füllt nur fehlende Tage.
     const g = GROUPS[group as GroupId];
     const links = Object.entries(g?.linked ?? {}) as [Player, GroupId][];
     const homes = Array.from(new Set(links.map(([, h]) => h)));
@@ -24,8 +24,8 @@ export function useAllResults(group: string) {
       if (!alive) return;
       if (!r || !links.length) { setAll(r); return; }
       const extra = links.flatMap(([p, h]) => (hs[homes.indexOf(h)] ?? []).filter((x) => x.player === p && x.day >= g.from));
-      const has = new Set(extra.map((x) => `${x.player}|${x.day}`));
-      setAll([...r.filter((x) => !has.has(`${x.player}|${x.day}`)), ...extra]);
+      const has = new Set(r.map((x) => `${x.player}|${x.day}`));
+      setAll([...r, ...extra.filter((x) => !has.has(`${x.player}|${x.day}`))]);
     });
     load();
     const t = setInterval(load, 30000);
