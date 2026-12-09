@@ -552,6 +552,7 @@ function Summary({ people, result, today, onReset, player, group, extra, onLogou
       {extra}
       <TipsBox day={result.day} title={king ? 'Die Urteile des Tages' : 'Die Tipps von heute'} todayIso={todayIso} all={all} player={player} group={group} />
       <Eternal all={all} todayIso={todayIso} player={player} group={group} />
+      <Stats all={all} todayIso={todayIso} group={group} />
       <Text style={[s.small, { textAlign: 'center' }]}>{king ? 'Morgen werden neue Untertanen vorgeführt.' : 'Morgen gibt es neue Geburtstagskinder.'}</Text>
     </View>
   );
