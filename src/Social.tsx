@@ -15,12 +15,17 @@ export function useAllResults(group: string) {
   useEffect(() => {
     let alive = true;
     setAll('loading');
-    // Gäste (Robin): ihre MELLON-Ergebnisse ab Start der Gruppe dazunehmen
+    // Verknüpfte Spieler (Robin aus MELLON, Nele aus LUSANE): ihre Ergebnisse aus der Heimatgruppe ab Start dieser Gruppe.
+    // Nur für Tage ohne Heimat-Ergebnis bleibt ein hier gespeicherter Eintrag stehen.
     const g = GROUPS[group as GroupId];
-    const guests = g?.guests ?? [];
-    const load = () => Promise.all([loadAllResults(group), guests.length ? loadAllResults('mellon') : Promise.resolve([])]).then(([r, m]) => {
+    const links = Object.entries(g?.linked ?? {}) as [Player, GroupId][];
+    const homes = Array.from(new Set(links.map(([, h]) => h)));
+    const load = () => Promise.all([loadAllResults(group), ...homes.map((h) => loadAllResults(h))]).then(([r, ...hs]) => {
       if (!alive) return;
-      setAll(r && guests.length ? [...r, ...(m ?? []).filter((x) => guests.includes(x.player as Player) && x.day >= g.from)] : r);
+      if (!r || !links.length) { setAll(r); return; }
+      const extra = links.flatMap(([p, h]) => (hs[homes.indexOf(h)] ?? []).filter((x) => x.player === p && x.day >= g.from));
+      const has = new Set(extra.map((x) => `${x.player}|${x.day}`));
+      setAll([...r.filter((x) => !has.has(`${x.player}|${x.day}`)), ...extra]);
     });
     load();
     const t = setInterval(load, 30000);

@@ -16,7 +16,7 @@ import { claimFromLines, claimText, pickLines, usageFrom, whoDisFromLines, whoDi
 import { DayStrip, Eternal, isRevealed, leaders, standings, Stats, TipsBox, useAllResults } from './src/Social';
 import Crown from './src/Crown';
 import { KingCtx, useRoyal } from './src/king';
-import { checkGroupPassword, checkPassword, Group, GroupId, GROUPS, groupsOf, loadGroup, loadPass, loadPlayer, Player, saveGroup, savePlayer, shown } from './src/players';
+import { checkGroupPassword, checkPassword, Group, GroupId, GROUPS, groupsOf, loadGroup, loadPass, loadPlayer, Player, saveGroup, savePlayer, shown, playsHere } from './src/players';
 import Admin from './src/Admin';
 import Candles from './src/Candles';
 import Backdrop from './src/Backdrop';
@@ -285,7 +285,7 @@ function Login({ onLogin }: { onLogin: (p: Player, pw: string, g: GroupId) => vo
   // Wer führt, steht vorne und trägt die Krone
   const res = useAllResults(g ?? 'mellon');
   const todayIso = isoDay(berlinToday());
-  const order = g ? standings(GROUPS[g], res, todayIso).map((r) => r.p).filter((p) => GROUPS[g].members.includes(p)) : [];
+  const order = g ? standings(GROUPS[g], res, todayIso).map((r) => r.p).filter((p) => playsHere(GROUPS[g], p)) : [];
   const kings = g ? leaders(GROUPS[g], res, todayIso) : [];
   return (
     <View>
