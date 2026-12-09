@@ -1,12 +1,13 @@
 // Runde Medaillen im Bauhaus-Stil: farbige Scheibe, weißes oder schwarzes Symbol.
 import { Text, View } from 'react-native';
 import Svg, { Circle, ClipPath, Defs, G, Path, Rect, Text as SvgText } from 'react-native-svg';
-import type { BadgeId } from './badgeRules';
+import { badgeDef, type BadgeId } from './badgeRules';
 import { C } from './theme';
 
 const W = '#fff';
 const BG: Record<BadgeId, string> = {
-  punktlandung: C.green, zweistellig: C.mint, douze: C.gold, hattrick: C.green, hellseher: C.mint, bestatter: C.gold,
+  gekroent: C.mint, jahresgast: C.ink, kaiser: C.ink,
+  punktlandung: C.green, zweistellig: C.mint, douze: C.ink, hattrick: C.green, hellseher: C.mint, bestatter: C.gold,
   thronraeuber: C.gold, dauerregent: C.ink, stammgast: C.flame,
   oscar: C.ink, grammy: C.ink, emmy: C.mint, fussball: C.green, meisterschale: C.green, wmpokal: C.green, verdienstkreuz: C.ink,
   olympia: C.mint, nobel: C.ink, formel1: C.flame, uno: C.mint, grabstein: C.ink, royal: C.flame, rocknroll: C.ink, komik: C.gold,
@@ -22,7 +23,7 @@ function Symbol({ id }: { id: BadgeId }) {
     case 'zweistellig':
       return <SvgText x={20} y={26.5} fontSize={17} fontWeight="700" fill={W} textAnchor="middle">10+</SvgText>;
     case 'douze':
-      return <SvgText x={20} y={28.5} fontSize={23} fontWeight="700" fill={C.ink} textAnchor="middle">12</SvgText>;
+      return <SvgText x={20} y={28.5} fontSize={23} fontWeight="700" fill={C.gold} textAnchor="middle">12</SvgText>;
     case 'hattrick':
       return <G fill={W}><Circle cx={10} cy={20} r={4.5} /><Circle cx={20} cy={20} r={4.5} /><Circle cx={30} cy={20} r={4.5} /></G>;
     case 'hellseher':
@@ -197,6 +198,29 @@ function Symbol({ id }: { id: BadgeId }) {
           <Path d="M10 26q10 9 20 0" stroke={C.ink} strokeWidth={2.6} fill="none" strokeLinecap="round" />
         </G>
       );
+    case 'gekroent':
+      return <G>{crown(C.gold)}<Circle cx={20} cy={24} r={2} fill={C.flame} /></G>;
+    case 'jahresgast':
+      // Kalenderblatt mit 365
+      return (
+        <G>
+          <Rect x={8} y={9} width={24} height={24} rx={2} fill={W} />
+          <Rect x={8} y={9} width={24} height={7} rx={2} fill={C.flame} />
+          <Rect x={12} y={6} width={2.5} height={6} rx={1} fill={C.gold} />
+          <Rect x={25.5} y={6} width={2.5} height={6} rx={1} fill={C.gold} />
+          <SvgText x={20} y={29} fontSize={11} fontWeight="700" fill={C.ink} textAnchor="middle">365</SvgText>
+        </G>
+      );
+    case 'kaiser':
+      // große Krone mit Kreuz und Juwelen
+      return (
+        <G>
+          <Path d="M7 31 9 13l6 7 5-13 5 13 6-7 2 18Z" fill={C.gold} />
+          <Path d="M20 2v5M17.5 4.5h5" stroke={C.gold} strokeWidth={2} strokeLinecap="round" />
+          <Rect x={7} y={28} width={26} height={4} rx={1} fill={C.gold} stroke={C.ink} strokeWidth={0.8} />
+          <Circle cx={14} cy={30} r={1.2} fill={C.flame} /><Circle cx={20} cy={30} r={1.2} fill={C.mint} /><Circle cx={26} cy={30} r={1.2} fill={C.flame} />
+        </G>
+      );
     case 'nulpoints':
       return <SvgText x={20} y={30.5} fontSize={28} fontWeight="700" fill={W} textAnchor="middle">0</SvgText>;
     case 'lebendig':
@@ -239,6 +263,7 @@ export default function BadgeIcon({ id, size = 54, count = 0, locked = false }: 
       <Svg width={size} height={size} viewBox="0 0 40 40">
         <Circle cx={20} cy={20} r={20} fill={BG[id]} />
         <Symbol id={id} />
+        {badgeDef(id)?.kind === 'goat' && <Circle cx={20} cy={20} r={18.6} fill="none" stroke={C.gold} strokeWidth={1.6} />}
       </Svg>
       {count > 1 && (
         // kleine Zahl unten rechts, außerhalb der Scheibe, damit das Symbol frei bleibt
