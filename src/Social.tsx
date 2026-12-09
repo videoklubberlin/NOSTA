@@ -16,12 +16,17 @@ export function useAllResults(group: string) {
   useEffect(() => {
     let alive = true;
     setAll('loading');
-    // Gäste (Robin): ihre MELLON-Ergebnisse ab Start der Gruppe dazunehmen
+    // Verknüpfte Spieler (Robin aus MELLON, Nele aus LUSANE): ihre Ergebnisse aus der Heimatgruppe ab Start dieser Gruppe.
+    // Ein hier gespeicherter Eintrag (z. B. nachgetragen) hat Vorrang, die Heimatgruppe füllt nur fehlende Tage.
     const g = GROUPS[group as GroupId];
-    const guests = g?.guests ?? [];
-    const load = () => Promise.all([loadAllResults(group), guests.length ? loadAllResults('mellon') : Promise.resolve([])]).then(([r, m]) => {
+    const links = Object.entries(g?.linked ?? {}) as [Player, GroupId][];
+    const homes = Array.from(new Set(links.map(([, h]) => h)));
+    const load = () => Promise.all([loadAllResults(group), ...homes.map((h) => loadAllResults(h))]).then(([r, ...hs]) => {
       if (!alive) return;
-      setAll(r && guests.length ? [...r, ...(m ?? []).filter((x) => guests.includes(x.player as Player) && x.day >= g.from)] : r);
+      if (!r || !links.length) { setAll(r); return; }
+      const extra = links.flatMap(([p, h]) => (hs[homes.indexOf(h)] ?? []).filter((x) => x.player === p && x.day >= g.from));
+      const has = new Set(r.map((x) => `${x.player}|${x.day}`));
+      setAll([...r, ...extra.filter((x) => !has.has(`${x.player}|${x.day}`))]);
     });
     load();
     const t = setInterval(load, 30000);
@@ -72,6 +77,9 @@ export function TipsBox({ day, title, todayIso, all, player, group }: {
   const people = (revealed ? rs.find((r) => r.people?.length)?.people : mine?.people) ?? [];
   // Spalten: ich zuerst, dann die anderen
   const cols = [...shown(group)].sort((a, b) => (a === player ? -1 : b === player ? 1 : 0));
+  // Ab 5 Spalten (Wohnzimmer) wird die Tabelle kompakter, damit sie aufs Handy passt
+  const cpt = cols.length > 4;
+  const cell = cpt ? s.mxCellS : null, wrap = cpt ? s.mxCellWrapS : null, truth = cpt ? s.mxTruthS : null, name = cpt ? s.mxNameS : null;
 
   return (
     <View style={s.card}>
@@ -84,7 +92,7 @@ export function TipsBox({ day, title, todayIso, all, player, group }: {
               const r = byP(p);
               const st = r?.finished ? 'fertig' : r ? 'spielt' : 'offen';
               return (
-                <View key={p} style={[s.pill, kings.includes(p) && { borderColor: C.gold, backgroundColor: 'rgba(232,163,23,0.18)' }, r?.finished && (kings.includes(p) ? { backgroundColor: C.gold, borderColor: C.gold } : { backgroundColor: C.ink, borderColor: C.ink })]}>
+                <View key={p} style={[s.pill, cpt && s.pillS, kings.includes(p) && { borderColor: C.gold, backgroundColor: 'rgba(232,163,23,0.18)' }, r?.finished && (kings.includes(p) ? { backgroundColor: C.gold, borderColor: C.gold } : { backgroundColor: C.ink, borderColor: C.ink })]}>
                   {kings.includes(p) && <View style={{ position: 'absolute', top: -13, left: 0, right: 0, alignItems: 'center' }} pointerEvents="none"><Crown size={16} /></View>}
                   <Text style={[s.pillName, r?.finished && { color: kings.includes(p) ? C.ink : '#fff' }]}>{p}</Text>
                   <Text style={[s.pillSt, r?.finished && { color: kings.includes(p) ? C.ink : '#fff' }]}>{st}</Text>
@@ -97,17 +105,17 @@ export function TipsBox({ day, title, todayIso, all, player, group }: {
       {people.length > 0 && (
         <View style={s.mx}>
           <View style={s.mxRow}>
-            <Text style={[s.mxName, s.mxHead]}> </Text>
-            <Text style={[s.mxTruth, s.mxHead]}>{revealed ? 'Echt' : ''}</Text>
-            {cols.map((p) => <Text key={p} style={[s.mxCell, s.mxHead]} numberOfLines={1}>{p}</Text>)}
+            <Text style={[s.mxName, name, s.mxHead]}> </Text>
+            <Text style={[s.mxTruth, truth, s.mxHead, cpt && s.mxHeadS]}>{revealed ? 'Echt' : ''}</Text>
+            {cols.map((p) => <Text key={p} style={[s.mxCell, cell, s.mxHead, cpt && s.mxHeadS]} numberOfLines={1}>{p}</Text>)}
           </View>
           {people.map((pp, i) => (
             <View key={pp.id} style={[s.mxRow, s.line]}>
               <View style={s.mxNameWrap}>
-                <Text style={s.mxNameTxt} numberOfLines={2}>{pp.name}</Text>
+                <Text style={[s.mxNameTxt, name]} numberOfLines={2}>{pp.name}</Text>
                 {(() => { const t = aboutLine(about[pp.id], revealed ? pp.birth?.slice(0, 4) : ''); return t ? <Text style={s.mxAbout} numberOfLines={2}>{t}</Text> : null; })()}
               </View>
-              <Text style={[s.mxTruth, { fontWeight: '600' }]}>{revealed ? `${ageOn(pp.birth, day)}${pp.death ? '†' : ''}` : ''}</Text>
+              <Text style={[s.mxTruth, truth, { fontWeight: '600' }]}>{revealed ? `${ageOn(pp.birth, day)}${pp.death ? '†' : ''}` : ''}</Text>
               {cols.map((p) => {
                 const r = byP(p);
                 const own = p === player;
@@ -115,12 +123,12 @@ export function TipsBox({ day, title, todayIso, all, player, group }: {
                 const g = r && j >= 0 ? r.guesses?.[j] : undefined;
                 const pts = r && j >= 0 ? r.points?.[j] : undefined;
                 if (!revealed && !own && !iDone) {
-                  return <View key={p} style={s.mxCellWrap}><Text style={[s.mxCell, { color: C.soft }]}>{g ? '✓' : '·'}</Text></View>;
+                  return <View key={p} style={[s.mxCellWrap, wrap]}><Text style={[s.mxCell, cell, { color: C.soft }]}>{g ? '✓' : '·'}</Text></View>;
                 }
                 const colored = revealed && !!r && j >= 0;
                 return (
-                  <View key={p} style={[s.mxCellWrap, colored && { backgroundColor: ptsColor(pts) }]}>
-                    <Text style={[s.mxCell, colored && { color: '#fff', fontWeight: '600' }]}>{tip(g)}{g?.whoDis ? '*' : ''}</Text>
+                  <View key={p} style={[s.mxCellWrap, wrap, colored && { backgroundColor: ptsColor(pts) }]}>
+                    <Text style={[s.mxCell, cell, colored && { color: '#fff', fontWeight: '600' }]}>{tip(g)}{g?.whoDis ? '*' : ''}</Text>
                   </View>
                 );
               })}
@@ -128,9 +136,9 @@ export function TipsBox({ day, title, todayIso, all, player, group }: {
           ))}
           {revealed && (
             <View style={[s.mxRow, s.mxTotalRow]}>
-              <Text style={[s.mxName, { fontWeight: '600' }]}>Punkte</Text>
-              <Text style={s.mxTruth}> </Text>
-              {cols.map((p) => <Text key={p} style={[s.mxCell, { fontWeight: '700', fontSize: 17 }]}>{byP(p)?.total ?? '–'}</Text>)}
+              <Text style={[s.mxName, name, { fontWeight: '600' }]}>Punkte</Text>
+              <Text style={[s.mxTruth, truth]}> </Text>
+              {cols.map((p) => <Text key={p} style={[s.mxCell, cell, { fontWeight: '700', fontSize: cpt ? 15 : 17 }]}>{byP(p)?.total ?? '–'}</Text>)}
             </View>
           )}
           <Text style={s.small}>
@@ -312,6 +320,12 @@ const s = StyleSheet.create({
   mxTruth: { width: 40, fontSize: 15, color: C.ink, textAlign: 'center' },
   mxCellWrap: { width: 52, alignSelf: 'stretch', marginVertical: 2, borderRadius: R.key, justifyContent: 'center' },
   mxCell: { width: 52, fontSize: 15, color: C.ink, textAlign: 'center' },
+  mxCellS: { width: 40, fontSize: 13 },
+  mxCellWrapS: { width: 40 },
+  mxTruthS: { width: 34, fontSize: 13 },
+  mxNameS: { fontSize: 13 },
+  mxHeadS: { fontSize: 9, letterSpacing: 0 },
+  pillS: { flexGrow: 1, flexBasis: '30%' },
   row: { flexDirection: 'row', alignItems: 'center', paddingVertical: 10 },
   rank: { width: 28, fontSize: 18, fontWeight: '600', color: C.flame },
   rowName: { fontSize: 16, fontWeight: '600', color: C.ink },

@@ -3,6 +3,6 @@
   "outputDirectory": "dist",
   "framework": null,
   "rewrites": [
-    { "source": "/:group(lusane|lusanero|nitene|mellon|admin)", "destination": "/index.html" }
+    { "source": "/:group(lusane|lusanero|nitene|mellon|wohnzimmer|admin)", "destination": "/index.html" }
   ]
 }
