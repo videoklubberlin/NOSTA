@@ -1,6 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
-  AppState, Linking, Platform, Pressable, ScrollView, Share, StyleSheet, Text, TextInput, View,
+  AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -563,17 +563,7 @@ function Summary({ people, result, today, onReset, player, group, extra, onLogou
   const todayIso = isoDay(today);
   const revealed = Array.isArray(all) && isRevealed(result.day, todayIso, all, group.members);
   const max = people.length * 4;
-  const [copied, setCopied] = useState(false);
   const squares = result.points.map((p) => (p === 4 ? '🟩' : p === 2 ? '🟦' : p === 1 ? '🟨' : '⬛')).join('');
-  const shareText = `NOSTA ${today.getDate()}.${today.getMonth() + 1}. · ${total}/${max}\n${squares}\nEverybody ages. Nobody agrees.`;
-  const share = async () => {
-    try {
-      if (Platform.OS === 'web') {
-        await navigator.clipboard.writeText(shareText);
-        setCopied(true);
-      } else await Share.share({ message: shareText });
-    } catch {}
-  };
   const verdictText = verdict(total, max, `${result.day}:${player ?? ''}`, king);
   return (
     <View>
@@ -589,7 +579,6 @@ function Summary({ people, result, today, onReset, player, group, extra, onLogou
           <Text style={s.totalNum}>{total}<Text style={s.totalMax}> / {max}</Text></Text>
           <Text style={s.h2}>{verdictText}</Text>
           <Text style={s.squares}>{squares}</Text>
-          <Btn label={copied ? 'Kopiert!' : 'Ergebnis teilen'} onPress={share} />
         </View>
       ) : (
         <View style={s.card}>
