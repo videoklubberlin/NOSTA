@@ -81,10 +81,12 @@ export default function BadgeIcon({ id, size = 54, count = 0, locked = false }: 
         <Symbol id={id} />
       </Svg>
       {count > 1 && (
-        <View style={{ position: 'absolute', right: -4, bottom: -2, backgroundColor: C.flame, borderRadius: 999, paddingHorizontal: 5, borderWidth: 2, borderColor: C.bg }}>
-          <Text style={{ color: '#fff', fontSize: Math.max(10, size * 0.2), fontWeight: '700' }}>×{count}</Text>
+        // kleine Zahl unten rechts, außerhalb der Scheibe, damit das Symbol frei bleibt
+        <View style={{ position: 'absolute', right: -Math.max(5, size * 0.14), bottom: -Math.max(2, size * 0.04), backgroundColor: C.ink, borderRadius: 999, paddingHorizontal: 2.5, borderWidth: 1, borderColor: C.bg }}>
+          <Text style={{ color: '#fff', fontSize: Math.max(7, Math.round(size * 0.16)), lineHeight: Math.max(9, Math.round(size * 0.2)), fontWeight: '700' }}>{count}</Text>
         </View>
       )}
+
     </View>
   );
 }
