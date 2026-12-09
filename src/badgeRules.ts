@@ -15,7 +15,7 @@ export type BadgeDef = { id: BadgeId; name: string; rule: string; kind: 'goat' |
 
 export const BADGES: BadgeDef[] = [
   { id: 'douze', kind: 'goat', name: 'Douze Points', rule: 'Die volle Punktzahl: jedes Alter exakt getroffen.', line: '„NOSTA, douze points!“' },
-  { id: 'jahresgast', kind: 'goat', name: 'Ganzjahresgast', rule: 'Ein Jahr lang jeden Tag gespielt (360 von 365 Tagen reichen).', line: 'Ein ganzes Jahr NOSTA. Respekt.' },
+  { id: 'jahresgast', kind: 'goat', name: 'Ganzjahresgast', rule: 'Ein Jahr lang am Stück gespielt.', line: 'Ein ganzes Jahr NOSTA. Respekt.' },
   { id: 'kaiser', kind: 'goat', name: 'Kaiserkrone', rule: 'Die Krone einen Monat lang (30 Tage am Stück) getragen.', line: 'Aus dem König wird ein Kaiser.' },
   { id: 'punktlandung', kind: 'ruhm', name: 'Punktlandung', rule: 'Ein Alter exakt getroffen (4 Punkte).', line: 'Auf den Tag genau. Fast unheimlich.' },
   { id: 'zweistellig', kind: 'ruhm', name: 'Zweistellig', rule: 'Eine Runde mit 10 Punkten oder mehr.', line: 'Endlich zweistellig.' },
