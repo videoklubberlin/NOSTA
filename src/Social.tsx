@@ -325,7 +325,7 @@ const s = StyleSheet.create({
   mxNameWrap: { flex: 1, paddingVertical: 4, paddingRight: 4 },
   mxNameTxt: { fontSize: 14, color: C.ink },
   mxAbout: { fontSize: 11, color: C.soft, lineHeight: 14, marginTop: 1 },
-  mxAboutFull: { fontSize: 11, color: C.soft, lineHeight: 14, marginTop: -2, marginBottom: 6 },
+  mxAboutFull: { fontSize: 11, color: C.soft, lineHeight: 14, marginTop: 3, marginBottom: 10 },
   mxTruth: { width: 40, fontSize: 15, color: C.ink, textAlign: 'center' },
   mxCellWrap: { width: 52, alignSelf: 'stretch', marginVertical: 2, borderRadius: R.key, justifyContent: 'center' },
   mxCell: { width: 52, fontSize: 15, color: C.ink, textAlign: 'center' },
