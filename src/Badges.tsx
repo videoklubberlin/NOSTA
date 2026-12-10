@@ -1,7 +1,8 @@
 // Medaillen in der App: Vitrine (Startseite), Fenster für neue Medaillen, kleine Medaillen in der Rangliste, Schandmauer.
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { loadBadgesSeen, markBadgesSeen } from './backend';
 import type { PlayerResult } from './backend';
 import { BadgeId, BADGES, badgeDef, computeBadges, Earned } from './badgeRules';
 import BadgeIcon from './BadgeIcon';
@@ -121,36 +122,47 @@ export function ShameWall({ group, all, todayIso }: { group: Group; all: PlayerR
   );
 }
 
-// Fenster für neu verdiente Medaillen. Merkt sich pro Gerät, Gruppe und Spieler, was schon gezeigt wurde.
+// Fenster für neu verdiente Medaillen. Jede Medaille poppt nur einmal auf: Sobald das Fenster erscheint,
+// gilt sie als gesehen. Gemerkt wird auf dem Gerät und in der Datenbank (überlebt Browser- und Gerätewechsel).
+type Seen = Record<string, number>;
 const seenKey = (g: string, p: string) => `nosta:badges:${g}:${p}`;
+const mergeSeen = (...xs: (Seen | null | undefined)[]) => {
+  const out: Seen = {};
+  for (const x of xs) for (const [k, v] of Object.entries(x ?? {})) out[k] = Math.max(out[k] ?? 0, Number(v) || 0);
+  return out;
+};
 export function NewBadgePopup({ group, all, todayIso, player }: { group: Group; all: PlayerResult[] | null | 'loading'; todayIso: string; player: Player | null }) {
   const badges = useGroupBadges(group, all, todayIso);
   const [queue, setQueue] = useState<(Earned & { before: number })[]>([]);
+  const marked = useRef<Record<string, Seen>>({}); // in dieser Sitzung schon gezeigt
   const mine = player ? badges[player] ?? [] : [];
   const sig = mine.map((b) => `${b.id}:${b.count}`).join(',');
   useEffect(() => {
-    if (!player || !Array.isArray(all)) return;
+    if (!player || !Array.isArray(all) || !mine.length) return;
     let alive = true;
-    AsyncStorage.getItem(seenKey(group.id, player)).then((raw) => {
+    const k = seenKey(group.id, player);
+    Promise.all([
+      AsyncStorage.getItem(k).then((raw) => (raw ? (JSON.parse(raw) as Seen) : {})).catch(() => ({} as Seen)),
+      loadBadgesSeen(group.id),
+    ]).then(([local, remote]) => {
       if (!alive) return;
-      const seen: Record<string, number> = raw ? JSON.parse(raw) : {};
-      setQueue(mine.filter((b) => b.count > (seen[b.id] ?? 0)).map((b) => ({ ...b, before: seen[b.id] ?? 0 })));
-    }).catch(() => {});
+      const seen = mergeSeen(local, remote, marked.current[k]);
+      const fresh = mine.filter((b) => b.count > (seen[b.id] ?? 0));
+      const now = mergeSeen(seen, Object.fromEntries(fresh.map((b) => [b.id, b.count])));
+      marked.current[k] = now;
+      // Sofort als gesehen speichern, damit nichts beim nächsten Öffnen nochmal kommt
+      AsyncStorage.setItem(k, JSON.stringify(now)).catch(() => {});
+      // Datenbank nachziehen, wenn ihr etwas fehlt (z. B. bisher nur auf diesem Gerät gemerkt)
+      if (Object.entries(now).some(([id, n]) => (remote?.[id] ?? 0) < n)) markBadgesSeen(group.id, now);
+      if (fresh.length) setQueue((q) => [...q, ...fresh.filter((b) => !q.some((x) => x.id === b.id)).map((b) => ({ ...b, before: seen[b.id] ?? 0 }))]);
+    });
     return () => { alive = false; };
   }, [sig, player, group.id]);
   if (!player || !queue.length) return null;
   const b = queue[0];
   const def = badgeDef(b.id);
   const shame = def.kind === 'schande';
-  const close = () => {
-    const seen = Object.fromEntries(mine.map((x) => [x.id, x.count]));
-    AsyncStorage.getItem(seenKey(group.id, player)).then((raw) => {
-      const old: Record<string, number> = raw ? JSON.parse(raw) : {};
-      // nur die gerade gezeigte Medaille als gesehen markieren
-      return AsyncStorage.setItem(seenKey(group.id, player), JSON.stringify({ ...old, [b.id]: seen[b.id] }));
-    }).catch(() => {});
-    setQueue(queue.slice(1));
-  };
+  const close = () => setQueue(queue.slice(1));
   return (
     <View style={s.overlay}>
       <View style={s.pop}>
