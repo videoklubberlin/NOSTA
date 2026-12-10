@@ -1,6 +1,6 @@
 import { createContext, ReactNode, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
-  AppState, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
+  Linking, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View,
 } from 'react-native';
 import { StatusBar } from 'expo-status-bar';
 import {
@@ -99,10 +99,11 @@ function Game() {
       await saveDay(r, who, gg);
     }
     if (r && r.guesses.length > 0) {
-      // Wer schon angefangen hat, behält seine Runde. Neuladen während einer Frage zählt 0 Punkte.
+      // Wer schon angefangen hat, behält seine Runde. Mitten in einer Frage geschlossen: dieselbe Frage geht weiter.
       setPeople(r.people?.length ? r.people : roundFor(today, sel.selection, auto));
       setResult(r);
-      setScreen(goAdmin ? 'admin' : r.finished ? 'summary' : 'home');
+      const open = !r.finished && !!r.guesses[r.guesses.length - 1]?.pending;
+      setScreen(goAdmin ? 'admin' : r.finished ? 'summary' : open ? 'question' : 'home');
     } else if (gg !== 'mellon' && sel.status !== 'ok') {
       // Testgruppen spielen erst, wenn die Redaktion die Personen für heute festgelegt hat
       setPeople([]);
@@ -149,10 +150,10 @@ function Game() {
   const logout = () => { savePlayer(null); setPlayer(null); setView(null); setScreen('login'); };
 
   const startQuestion = useCallback(() => {
-    // Platzhalter speichern: Abbruch oder Neuladen zählt als „App verlassen“ → 0 Punkte.
-    const placeholder: Guess = { age: null, alive: null, leftApp: true };
+    // Platzhalter speichern: Wer die App schließt oder neu lädt, landet beim nächsten Öffnen wieder bei dieser Frage (keine Strafe).
+    const placeholder: Guess = { age: null, alive: null, pending: true };
     const guesses = [...result.guesses, placeholder];
-    persist({ ...result, people, guesses, points: [...result.points, 0], finished: guesses.length >= people.length });
+    persist({ ...result, people, guesses, points: [...result.points, 0], finished: false });
     setScreen('question');
   }, [result, people.length, persist]);
 
@@ -450,7 +451,7 @@ function Home({ today, group, count, answered, onStart, onAdmin, adminNote, ties
             </View>
           ))}
         </View>
-        <Text style={s.small}>{king ? 'Bei Verstorbenen zählt das Alter, das sie heute hätten. Wer während einer Frage den Thronsaal verlässt, erhält für diese Frage 0 Punkte, auch Eure Geschätztheit.' : 'Bei Verstorbenen zählt das Alter, das sie heute hätten. Wer die App während einer Frage verlässt, bekommt für diese Frage 0 Punkte.'}</Text>
+        <Text style={s.small}>Bei Verstorbenen zählt das Alter, das sie heute hätten.</Text>
         {(onAdmin || adminNote) && <EditorBox note={adminNote ?? null} king={king} onPress={onAdmin} />}
         <Btn label={answered > 0 ? (king ? `Weiter mit Untertan ${answered + 1}` : `Weiter mit Person ${answered + 1}`) : (king ? 'Audienz eröffnen' : 'Runde starten')} onPress={onStart} disabled={count === 0} />
         {count === 0 && <Text style={s.small}>Sobald sie feststehen, geht es hier los. Die Seite schaut jede Minute von selbst nach.</Text>}
@@ -476,13 +477,6 @@ function Question({ person, n, total, onAnswer, showDesc = true, seconds }: { pe
     const { digits: d, alive: a, whoDis: w } = state.current;
     onAnswer({ age: d ? Number(d) : null, alive: a, ...(w ? { whoDis: true } : {}), ...extra });
   }, [onAnswer]);
-
-  useEffect(() => {
-    const sub = AppState.addEventListener('change', (st) => {
-      if (st === 'background') submit({ leftApp: true });
-    });
-    return () => { sub.remove(); };
-  }, [submit]);
 
   const press = (k: string) => {
     if (k === '⌫') setDigits((d) => d.slice(0, -1));
