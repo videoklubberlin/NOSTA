@@ -218,3 +218,4 @@ export async function markBadgesSeen(group: string, seen: Record<string, number>
   if (inArtifact()) return false;
   try { return await sbRpc('mark_badges_seen', { ...(await creds()), p_group: group, p_seen: seen }); } catch { return false; }
 }
+

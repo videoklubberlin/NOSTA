@@ -7,7 +7,7 @@ import {
   ageAtDeath, ageToday, berlinToday, birthdayEstimate, dayKey, fmtDate, Guess, hint, isoDay, Person, roundFor, score,
 } from './src/game';
 import { DayResult, loadDay, saveDay } from './src/storage';
-import { canEdit, deleteMyResult, inArtifact, loadAllResults, loadSelection, saveResult } from './src/backend';
+import { canEdit, deleteMyResult, inArtifact, loadAllResults, loadSelection, PlayerResult, RoundPerson, saveResult } from './src/backend';
 import { ADMIN, useEditor, EditorRole } from './src/editor';
 import Tiebreak from './src/Tiebreak';
 import { autoPicksAsync } from './src/wikidata';
@@ -66,6 +66,9 @@ function Game() {
   const other = views.length > 1 ? views[(views.indexOf(gid) + 1) % views.length] : undefined;
   const switchView = other ? () => setView(other === playGid ? null : other) : undefined;
   const [intro, setIntro] = useState(() => shouldShowIntro(isoDay(berlinToday())));
+  // Gestern verpasst? Dann lässt sich die Vortagsrunde heute noch nachholen (bis Mitternacht).
+  const [catchup, setCatchup] = useState(false);
+  const yIso = isoDay(new Date(today.getTime() - 86400000));
   const idx = result.guesses.length - 1;
   const allRes = useAllResults(gid);
   // Spitzenreiter-Modus: Anrede „Eure Geschätztheit“ und goldene Oberfläche
@@ -175,6 +178,20 @@ function Game() {
     else startQuestion();
   };
 
+  const missed = !!player && gid === playGid && yIso >= GROUPS[playGid].from && Array.isArray(allRes)
+    && !allRes.some((r) => r.day === yIso && r.player === player && r.finished);
+  const catchupBox = missed ? <CatchUpBox day={yIso} king={king} onPress={() => setCatchup(true)} /> : null;
+  if (catchup && player) {
+    const load = async (): Promise<CatchupData | 'offline'> => {
+      const all = await loadAllResults(playGid);
+      if (!all) return 'offline';
+      const mine = all.find((r) => r.day === yIso && r.player === player) ?? null;
+      const other = all.find((r) => r.day === yIso && r.player !== player && (r.people?.length ?? 0) > 0);
+      return { player, group: playGid, day: yIso, result: mine, people: other?.people ?? null };
+    };
+    return <CatchUp load={load} save={(r) => saveResult(r)} onExit={() => { if (typeof window !== 'undefined') window.location.reload(); }} />;
+  }
+
   return (
     <KingCtx.Provider value={king}>
     <LeadersCtx.Provider value={gid === 'mellon' ? kings : []}>
@@ -189,9 +206,10 @@ function Game() {
             <Home today={today} group={group} count={people.length} answered={result.guesses.length} onStart={startQuestion}
               player={player} onLogout={logout} onSwitch={switchView} switchTo={other && GROUPS[other].name}
               onAdmin={canOpenAdmin ? () => setScreen('admin') : undefined}
-              ties={ed.ties.map((t) => (
+              ties={<>{catchupBox}{ed.ties.map((t) => (
                 <Tiebreak key={t.status.day} status={t.status} player={player!} group={gid} showDesc={!group.hideDesc} all={Array.isArray(allRes) ? allRes : null} onDone={ed.refresh} />
-              ))}
+              ))}</>}
+              hideDay={missed ? yIso : undefined}
               adminNote={editorNote(ed.role, allowed === 'all', king)} />
           )}
           {screen === 'admin' && (
@@ -207,6 +225,7 @@ function Game() {
           {screen === 'summary' && (
             <Summary people={people} result={result} today={today} player={player} group={group} onLogout={logout} onSwitch={switchView} switchTo={other && GROUPS[other].name}
               extra={<>
+                {catchupBox}
                 {ed.ties.map((t) => (
                   <Tiebreak key={t.status.day} status={t.status} player={player!} group={gid} showDesc={!group.hideDesc} all={Array.isArray(allRes) ? allRes : null} onDone={ed.refresh} />
                 ))}
@@ -225,12 +244,12 @@ function Game() {
   );
 }
 
-function HomeBoards({ today, player, group }: { today: Date; player: Player; group: Group }) {
+function HomeBoards({ today, player, group, hideDay }: { today: Date; player: Player; group: Group; hideDay?: string }) {
   const all = useAllResults(group.id);
   const king = useContext(KingCtx);
   const todayIso = isoDay(today);
   const [sel, setSel] = useState(todayIso);
-  const days = [todayIso, ...Array.from(new Set((Array.isArray(all) ? all : []).map((r) => r.day))).filter((d) => d < todayIso).sort().reverse()];
+  const days = [todayIso, ...Array.from(new Set((Array.isArray(all) ? all : []).map((r) => r.day))).filter((d) => d < todayIso && d !== hideDay).sort().reverse()];
   const dt = new Date(sel + 'T12:00:00');
   const title = sel === todayIso ? (king ? 'Die Urteile des Tages' : 'Die Tipps von heute') : `${king ? 'Die Urteile vom' : 'Die Tipps vom'} ${dt.getDate()}.${dt.getMonth() + 1}.`;
   return (
@@ -416,8 +435,8 @@ function GroupSwitch({ to, onPress }: { to: string; onPress: () => void }) {
   );
 }
 
-function Home({ today, group, count, answered, onStart, onAdmin, adminNote, ties, player, onLogout, onSwitch, switchTo }: {
-  today: Date; group: Group; count: number; answered: number; onStart: () => void; onAdmin?: () => void; adminNote?: string | null; ties?: ReactNode; player: Player; onLogout: () => void; onSwitch?: () => void; switchTo?: string;
+function Home({ today, group, count, answered, onStart, onAdmin, adminNote, ties, player, onLogout, onSwitch, switchTo, hideDay }: {
+  hideDay?: string; today: Date; group: Group; count: number; answered: number; onStart: () => void; onAdmin?: () => void; adminNote?: string | null; ties?: ReactNode; player: Player; onLogout: () => void; onSwitch?: () => void; switchTo?: string;
 }) {
   const king = useContext(KingCtx);
   const total = birthdayEstimate(today);
@@ -457,7 +476,7 @@ function Home({ today, group, count, answered, onStart, onAdmin, adminNote, ties
         {count === 0 && <Text style={s.small}>Sobald sie feststehen, geht es hier los. Die Seite schaut jede Minute von selbst nach.</Text>}
       </View>
       {ties}
-      <HomeBoards today={today} player={player} group={group} />
+      <HomeBoards today={today} player={player} group={group} hideDay={hideDay} />
     </View>
   );
 }
@@ -626,6 +645,148 @@ function Summary({ people, result, today, onReset, player, group, extra, onLogou
       <Eternal all={all} todayIso={todayIso} player={player} group={group} />
       <Vitrine all={all} todayIso={todayIso} player={player} group={group} />
       <Stats all={all} todayIso={todayIso} group={group} />
+    </View>
+  );
+}
+
+// ---------- Nachholrunde: eine verpasste Runde einmalig nachspielen (ohne Anmeldung, der Link ist der Schlüssel) ----------
+type CatchupData = { player: string; group: string; day: string; result: PlayerResult | null; people: RoundPerson[] | null };
+
+function CatchUpBox({ day, king, onPress }: { day: string; king: boolean; onPress: () => void }) {
+  const d = new Date(day + 'T12:00:00');
+  return (
+    <View style={s.card}>
+      <Text style={s.kicker}>{king ? 'Versäumte Audienz' : 'Gestern verpasst?'}</Text>
+      <Text style={s.body}>{king ? `Eure Geschätztheit können die Audienz vom ${d.getDate()}.${d.getMonth() + 1}. noch bis Mitternacht nachholen. Die Urteile zählen dann ganz regulär.` : `Du kannst die Runde vom ${WEEKDAYS[d.getDay()]}, ${d.getDate()}.${d.getMonth() + 1}., noch bis heute Mitternacht nachholen. Sie zählt dann ganz normal.`}</Text>
+      <Pressable onPress={onPress} style={({ pressed }) => [s.btn, { backgroundColor: C.gold, marginTop: 14 }, pressed && { transform: [{ scale: 0.98 }] }]}>
+        <Text style={[s.btnTxt, { color: C.ink }]}>Gestrige Runde nachholen</Text>
+      </Pressable>
+    </View>
+  );
+}
+
+function CatchUp({ load, save, onExit }: { load: () => Promise<CatchupData | 'offline'>; save: (r: PlayerResult) => Promise<boolean>; onExit: () => void }) {
+  const [info, setInfo] = useState<CatchupData | 'offline' | 'loading'>('loading');
+  const [people, setPeople] = useState<Person[]>([]);
+  const [result, setResult] = useState<DayResult | null>(null);
+  const [screen, setScreen] = useState<'start' | 'question' | 'reveal' | 'summary'>('start');
+  const [saveErr, setSaveErr] = useState(false);
+
+  useEffect(() => {
+    load().then(async (ci) => {
+      if (ci === 'offline') { setInfo(ci); return; }
+      const date = new Date(ci.day + 'T12:00:00');
+      const sel = await loadSelection(dayKey(date), ci.day, 'mellon');
+      const auto = sel.status === 'ok' ? [] : await autoPicksAsync(dayKey(date));
+      const fresh = roundFor(date, sel.selection, auto);
+      // Dieselben Personen in derselben Reihenfolge wie bei den anderen an dem Tag
+      const base = ci.result?.people?.length ? ci.result.people : ci.people;
+      const ppl = base?.length ? base.map((p) => fresh.find((f) => f.id === p.id) ?? ({ desc: '', german: true, ...p } as Person)) : fresh;
+      const prev = ci.result;
+      const r: DayResult = { day: ci.day, guesses: prev?.guesses ?? [], points: prev?.points ?? [], finished: !!prev?.finished, people: ppl };
+      setPeople(ppl);
+      setResult(r);
+      const open = !r.finished && !!r.guesses[r.guesses.length - 1]?.pending;
+      setScreen(r.finished ? 'summary' : open ? 'question' : 'start');
+      setInfo(ci);
+    });
+  }, []);
+
+  const ci = info !== 'loading' && info !== 'offline' ? info : null;
+  const today = ci ? new Date(ci.day + 'T12:00:00') : berlinToday();
+  const group = ci ? GROUPS[ci.group as GroupId] : undefined;
+  const player = ci?.player ?? '';
+  const idx = (result?.guesses.length ?? 0) - 1;
+
+  const persist = (r: DayResult) => {
+    setResult(r);
+    save({
+      day: r.day, player, group: ci?.group, points: r.points, total: r.points.reduce((a, b) => a + b, 0), finished: r.finished,
+      guesses: r.guesses, people: (r.people ?? []).map((x) => ({ id: x.id, name: x.name, birth: x.birth, death: x.death })),
+    }).then((ok) => { if (!ok) setSaveErr(true); });
+  };
+  const startQuestion = () => {
+    if (!result) return;
+    persist({ ...result, people, guesses: [...result.guesses, { age: null, alive: null, pending: true }], points: [...result.points, 0], finished: false });
+    setScreen('question');
+  };
+  const answer = (g: Guess) => {
+    if (!result) return;
+    const i = result.guesses.length - 1;
+    const withLines: Guess = g.age == null ? g : { ...g, lines: pickLines(usageFrom(result.guesses.slice(0, i)), i + today.getDate() * 3 + today.getMonth() * 31 + player.length, false, g.alive, !!g.whoDis) };
+    const guesses = result.guesses.slice(); guesses[i] = withLines;
+    const points = result.points.slice(); points[i] = score(people[i], g, today);
+    persist({ ...result, guesses, points, finished: i === people.length - 1 });
+    setScreen('reveal');
+  };
+  const next = () => { if (result && result.guesses.length >= people.length) setScreen('summary'); else startQuestion(); };
+  const toApp = onExit;
+  const dateText = `${WEEKDAYS[today.getDay()]}, ${today.getDate()}. ${MONTHS[today.getMonth()]}`;
+  const total = result?.points.reduce((a, b) => a + b, 0) ?? 0;
+
+  return (
+    <View style={s.root}>
+      <StatusBar style="dark" />
+      <Backdrop gold={false} />
+      <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
+        <View style={s.wrap}>
+          {info === 'loading' && <Text style={s.soft}>Lade …</Text>}
+          {info === 'offline' && (
+            <View>
+              <Logo />
+              <View style={s.card}>
+                <Text style={s.h1}>Keine Verbindung.</Text>
+                <Text style={s.body}>Bitte versuch es gleich noch einmal.</Text>
+                <Btn label="Zur App" onPress={toApp} />
+              </View>
+            </View>
+          )}
+          {ci && result && screen === 'start' && (
+            <View>
+              <Logo />
+              <View style={s.card}>
+                <Text style={s.kicker}>Nachholrunde · {group?.name}</Text>
+                <Text style={s.h1}>Hallo {player}, hier holst du die Runde vom {dateText} nach.</Text>
+                <Text style={s.body}>Du spielst so, als wäre heute der {today.getDate()}. {MONTHS[today.getMonth()]}. Es sind dieselben {people.length} Leute wie bei den anderen, mit {group?.timer ? `${group.timer} Sekunden pro Frage` : 'beliebig viel Zeit'}. Wie immer hast du nur einen Versuch.</Text>
+                <View style={s.rules}>
+                  {[['4', 'Alter exakt'], ['2', '1 Jahr daneben'], ['1', '2 bis 3 Jahre daneben'], ['0', 'sonst, oder falscher Lebensstatus']].map(([p, t]) => (
+                    <View key={p} style={s.ruleRow}>
+                      <View style={s.ruleDot}><Text style={s.rulePts}>{p}</Text></View>
+                      <Text style={s.ruleTxt}>{t}</Text>
+                    </View>
+                  ))}
+                </View>
+                <Btn label={result.guesses.length > 0 ? `Weiter mit Person ${result.guesses.length + 1}` : 'Runde starten'} onPress={startQuestion} disabled={people.length === 0} />
+              </View>
+            </View>
+          )}
+          {ci && screen === 'question' && people[idx] && (
+            <Question key={idx} person={people[idx]} n={idx + 1} total={people.length} onAnswer={answer} showDesc={!group?.hideDesc} seconds={group?.timer} />
+          )}
+          {ci && result && screen === 'reveal' && people[idx] && (
+            <Reveal person={people[idx]} guess={result.guesses[idx]} today={today} player={player} index={idx} round={people}
+              last={idx === people.length - 1} onNext={next} />
+          )}
+          {ci && result && screen === 'summary' && (
+            <View>
+              <Logo />
+              <View style={s.card}>
+                <Text style={s.kicker}>Nachholrunde vom {today.getDate()}.{today.getMonth() + 1}. · {group?.name}</Text>
+                <Text style={s.totalNum}>{total}<Text style={s.totalMax}> / {people.length * 4}</Text></Text>
+                <Text style={s.h2}>{verdict(total, people.length * 4, `${result.day}:${player}`, false)}</Text>
+                <Text style={s.squares}>{result.points.map((p) => (p === 4 ? '🟩' : p === 2 ? '🟦' : p === 1 ? '🟨' : '⬛')).join('')}</Text>
+                {people.map((p, i) => (
+                  <Text key={p.id} style={s.small}>{p.name}: {ageToday(p, today)}{p.death ? ', verstorben' : ''} · dein Tipp {guessText(result.guesses[i])} · {result.points[i] ?? 0} P.</Text>
+                ))}
+                <Text style={[s.body, { marginTop: 10 }]}>Die Runde ist gespeichert und zählt in der Rangliste.</Text>
+                <Btn label="Zur App" onPress={toApp} />
+              </View>
+            </View>
+          )}
+          {saveErr && <Text style={[s.small, { color: C.flame, textAlign: 'center' }]}>Achtung: Speichern hat nicht geklappt. Bitte Robin Bescheid sagen.</Text>}
+          {screen !== 'question' && <Impressum />}
+        </View>
+      </ScrollView>
     </View>
   );
 }
