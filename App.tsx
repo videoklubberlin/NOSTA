@@ -7,7 +7,7 @@ import {
   ageAtDeath, ageToday, berlinToday, birthdayEstimate, dayKey, fmtDate, Guess, hint, isoDay, Person, roundFor, score,
 } from './src/game';
 import { DayResult, loadDay, saveDay } from './src/storage';
-import { canEdit, deleteMyResult, inArtifact, loadAllResults, loadSelection, saveResult } from './src/backend';
+import { canEdit, catchupInfo, CatchupInfo, deleteMyResult, inArtifact, loadAllResults, loadSelection, saveCatchup, saveResult } from './src/backend';
 import { ADMIN, useEditor, EditorRole } from './src/editor';
 import Tiebreak from './src/Tiebreak';
 import { autoPicksAsync } from './src/wikidata';
@@ -44,7 +44,15 @@ const wantsAdmin = () => typeof window !== 'undefined' && window.location?.hash 
 // Eigener Admin-Link /admin: Robin schaut aus Sicht jedes Spielers auf jede Runde (nur lesen)
 const wantsSpectator = () => typeof window !== 'undefined' && /^\/admin\/?$/i.test(window.location?.pathname ?? '');
 
+// Einmaliger Link für eine verpasste Runde: /?nachholen=CODE
+const catchupToken = (): string | null => {
+  if (typeof window === 'undefined' || !window.location) return null;
+  try { return new URLSearchParams(window.location.search).get('nachholen'); } catch { return null; }
+};
+
 export default function App() {
+  const token = catchupToken();
+  if (token) return <CatchUp token={token} />;
   return wantsSpectator() ? <Spectator /> : <Game />;
 }
 
@@ -626,6 +634,133 @@ function Summary({ people, result, today, onReset, player, group, extra, onLogou
       <Eternal all={all} todayIso={todayIso} player={player} group={group} />
       <Vitrine all={all} todayIso={todayIso} player={player} group={group} />
       <Stats all={all} todayIso={todayIso} group={group} />
+    </View>
+  );
+}
+
+// ---------- Nachholrunde: eine verpasste Runde einmalig nachspielen (ohne Anmeldung, der Link ist der Schlüssel) ----------
+function CatchUp({ token }: { token: string }) {
+  const [info, setInfo] = useState<CatchupInfo | null | 'offline' | 'loading'>('loading');
+  const [people, setPeople] = useState<Person[]>([]);
+  const [result, setResult] = useState<DayResult | null>(null);
+  const [screen, setScreen] = useState<'start' | 'question' | 'reveal' | 'summary'>('start');
+  const [saveErr, setSaveErr] = useState(false);
+
+  useEffect(() => {
+    catchupInfo(token).then(async (ci) => {
+      if (!ci || ci === 'offline') { setInfo(ci); return; }
+      const date = new Date(ci.day + 'T12:00:00');
+      const sel = await loadSelection(dayKey(date), ci.day, 'mellon');
+      const auto = sel.status === 'ok' ? [] : await autoPicksAsync(dayKey(date));
+      const fresh = roundFor(date, sel.selection, auto);
+      // Dieselben Personen in derselben Reihenfolge wie bei den anderen an dem Tag
+      const base = ci.result?.people?.length ? ci.result.people : ci.people;
+      const ppl = base?.length ? base.map((p) => fresh.find((f) => f.id === p.id) ?? ({ desc: '', german: true, ...p } as Person)) : fresh;
+      const prev = ci.result;
+      const r: DayResult = { day: ci.day, guesses: prev?.guesses ?? [], points: prev?.points ?? [], finished: !!prev?.finished, people: ppl };
+      setPeople(ppl);
+      setResult(r);
+      const open = !r.finished && !!r.guesses[r.guesses.length - 1]?.pending;
+      setScreen(r.finished ? 'summary' : open ? 'question' : 'start');
+      setInfo(ci);
+    });
+  }, [token]);
+
+  const ci = info !== 'loading' && info && info !== 'offline' ? info : null;
+  const today = ci ? new Date(ci.day + 'T12:00:00') : berlinToday();
+  const group = ci ? GROUPS[ci.group as GroupId] : undefined;
+  const player = ci?.player ?? '';
+  const idx = (result?.guesses.length ?? 0) - 1;
+
+  const persist = (r: DayResult) => {
+    setResult(r);
+    saveCatchup(token, {
+      day: r.day, player, group: ci?.group, points: r.points, total: r.points.reduce((a, b) => a + b, 0), finished: r.finished,
+      guesses: r.guesses, people: (r.people ?? []).map((x) => ({ id: x.id, name: x.name, birth: x.birth, death: x.death })),
+    }).then((ok) => { if (!ok) setSaveErr(true); });
+  };
+  const startQuestion = () => {
+    if (!result) return;
+    persist({ ...result, people, guesses: [...result.guesses, { age: null, alive: null, pending: true }], points: [...result.points, 0], finished: false });
+    setScreen('question');
+  };
+  const answer = (g: Guess) => {
+    if (!result) return;
+    const i = result.guesses.length - 1;
+    const withLines: Guess = g.age == null ? g : { ...g, lines: pickLines(usageFrom(result.guesses.slice(0, i)), i + today.getDate() * 3 + today.getMonth() * 31 + player.length, false, g.alive, !!g.whoDis) };
+    const guesses = result.guesses.slice(); guesses[i] = withLines;
+    const points = result.points.slice(); points[i] = score(people[i], g, today);
+    persist({ ...result, guesses, points, finished: i === people.length - 1 });
+    setScreen('reveal');
+  };
+  const next = () => { if (result && result.guesses.length >= people.length) setScreen('summary'); else startQuestion(); };
+  const toApp = () => { if (typeof window !== 'undefined') window.location.href = '/'; };
+  const dateText = `${WEEKDAYS[today.getDay()]}, ${today.getDate()}. ${MONTHS[today.getMonth()]}`;
+  const total = result?.points.reduce((a, b) => a + b, 0) ?? 0;
+
+  return (
+    <View style={s.root}>
+      <StatusBar style="dark" />
+      <Backdrop gold={false} />
+      <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
+        <View style={s.wrap}>
+          {info === 'loading' && <Text style={s.soft}>Lade …</Text>}
+          {(info === null || info === 'offline') && (
+            <View>
+              <Logo />
+              <View style={s.card}>
+                <Text style={s.h1}>{info === null ? 'Diesen Link gibt es nicht.' : 'Keine Verbindung.'}</Text>
+                <Text style={s.body}>{info === null ? 'Bitte prüf, ob der Link vollständig ist.' : 'Bitte versuch es gleich noch einmal.'}</Text>
+                <Btn label="Zur App" onPress={toApp} />
+              </View>
+            </View>
+          )}
+          {ci && result && screen === 'start' && (
+            <View>
+              <Logo />
+              <View style={s.card}>
+                <Text style={s.kicker}>Nachholrunde · {group?.name}</Text>
+                <Text style={s.h1}>Hallo {player}, hier holst du die Runde vom {dateText} nach.</Text>
+                <Text style={s.body}>Du spielst so, als wäre heute der {today.getDate()}. {MONTHS[today.getMonth()]}. Es sind dieselben {people.length} Leute wie bei den anderen, mit {group?.timer ? `${group.timer} Sekunden pro Frage` : 'beliebig viel Zeit'}. Der Link funktioniert nur für diese eine Runde.</Text>
+                <View style={s.rules}>
+                  {[['4', 'Alter exakt'], ['2', '1 Jahr daneben'], ['1', '2 bis 3 Jahre daneben'], ['0', 'sonst, oder falscher Lebensstatus']].map(([p, t]) => (
+                    <View key={p} style={s.ruleRow}>
+                      <View style={s.ruleDot}><Text style={s.rulePts}>{p}</Text></View>
+                      <Text style={s.ruleTxt}>{t}</Text>
+                    </View>
+                  ))}
+                </View>
+                <Btn label={result.guesses.length > 0 ? `Weiter mit Person ${result.guesses.length + 1}` : 'Runde starten'} onPress={startQuestion} disabled={people.length === 0} />
+              </View>
+            </View>
+          )}
+          {ci && screen === 'question' && people[idx] && (
+            <Question key={idx} person={people[idx]} n={idx + 1} total={people.length} onAnswer={answer} showDesc={!group?.hideDesc} seconds={group?.timer} />
+          )}
+          {ci && result && screen === 'reveal' && people[idx] && (
+            <Reveal person={people[idx]} guess={result.guesses[idx]} today={today} player={player} index={idx} round={people}
+              last={idx === people.length - 1} onNext={next} />
+          )}
+          {ci && result && screen === 'summary' && (
+            <View>
+              <Logo />
+              <View style={s.card}>
+                <Text style={s.kicker}>Nachholrunde vom {today.getDate()}.{today.getMonth() + 1}. · {group?.name}</Text>
+                <Text style={s.totalNum}>{total}<Text style={s.totalMax}> / {people.length * 4}</Text></Text>
+                <Text style={s.h2}>{verdict(total, people.length * 4, `${result.day}:${player}`, false)}</Text>
+                <Text style={s.squares}>{result.points.map((p) => (p === 4 ? '🟩' : p === 2 ? '🟦' : p === 1 ? '🟨' : '⬛')).join('')}</Text>
+                {people.map((p, i) => (
+                  <Text key={p.id} style={s.small}>{p.name}: {ageToday(p, today)}{p.death ? ', verstorben' : ''} · dein Tipp {guessText(result.guesses[i])} · {result.points[i] ?? 0} P.</Text>
+                ))}
+                <Text style={[s.body, { marginTop: 10 }]}>Die Runde ist gespeichert und zählt in der Rangliste. Der Link ist damit verbraucht.</Text>
+                <Btn label="Zur App" onPress={toApp} />
+              </View>
+            </View>
+          )}
+          {saveErr && <Text style={[s.small, { color: C.flame, textAlign: 'center' }]}>Achtung: Speichern hat nicht geklappt. Bitte Robin Bescheid sagen.</Text>}
+          {screen !== 'question' && <Impressum />}
+        </View>
+      </ScrollView>
     </View>
   );
 }

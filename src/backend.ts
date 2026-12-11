@@ -218,3 +218,19 @@ export async function markBadgesSeen(group: string, seen: Record<string, number>
   if (inArtifact()) return false;
   try { return await sbRpc('mark_badges_seen', { ...(await creds()), p_group: group, p_seen: seen }); } catch { return false; }
 }
+
+// ---------- Nachholrunde über einmaligen Link (/?nachholen=CODE, nur Supabase) ----------
+export type CatchupInfo = { player: string; group: string; day: string; done: boolean; result: PlayerResult | null; people: RoundPerson[] | null };
+// null: Link unbekannt. 'offline': Server nicht erreichbar.
+export async function catchupInfo(token: string): Promise<CatchupInfo | null | 'offline'> {
+  const run = async (): Promise<CatchupInfo | null | 'offline'> => {
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/catchup_info`, { method: 'POST', headers: H, body: JSON.stringify({ p_token: token }) });
+    if (!r.ok) return 'offline';
+    return (await r.json()) as CatchupInfo | null;
+  };
+  return withTimeout(run().catch(() => 'offline' as const), 8000, 'offline' as const);
+}
+
+export async function saveCatchup(token: string, r: PlayerResult): Promise<boolean> {
+  try { return await sbRpc('save_catchup', { p_token: token, p_data: { ...r, savedAt: Date.now() } }); } catch { return false; }
+}
