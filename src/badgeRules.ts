@@ -52,7 +52,8 @@ export const BADGES: BadgeDef[] = [
 export const badgeDef = (id: BadgeId) => BADGES.find((b) => b.id === id)!;
 
 // Ein Eintrag pro Medaille, die jemand hat: wie oft und wann zuletzt verdient
-export type Earned = { id: BadgeId; count: number; last: string };
+// for: bei Ehrenmedaillen die Promis, deren Alter getroffen wurde (mit Tag)
+export type Earned = { id: BadgeId; count: number; last: string; for?: { name: string; day: string }[] };
 
 const ageOn = (birth: string, day: string) => parseInt(day, 10) - parseInt(birth, 10);
 const year = (s: string) => parseInt(s, 10);
@@ -95,8 +96,13 @@ export function computeBadges(group: Group, revealed: PlayerResult[], crowns: { 
       const person = people[i];
       if (!g || !person || g.whoDis || g.leftApp) return;
       if (Number(pts[i]) === 4) {
-        for (const f of fame[person.id] ?? []) add(p, f, r.day);
-        if (person.death) add(p, 'grabstein', r.day);
+        const honor = (id: BadgeId) => {
+          add(p, id, r.day);
+          const e = out[p].find((x) => x.id === id)!;
+          (e.for ??= []).push({ name: person.name, day: r.day });
+        };
+        for (const f of fame[person.id] ?? []) honor(f);
+        if (person.death) honor('grabstein');
       }
       const dead = !!person.death;
       if (dead && g.alive === false) {

@@ -34,6 +34,8 @@ export function useGroupBadges(group: Group, all: PlayerResult[] | null | 'loadi
   return useMemo(() => groupBadges(group, all, todayIso, fame), [group, all, todayIso, fame]);
 }
 
+const fmtDay = (d: string) => `${Number(d.slice(8, 10))}.${Number(d.slice(5, 7))}.`;
+
 // Kleine Medaillen neben dem Namen in der Rangliste
 export function MiniBadges({ list }: { list: Earned[] }) {
   if (!list.length) return null;
@@ -55,6 +57,10 @@ export function Vitrine({ group, all, todayIso, player }: { group: Group; all: P
   const has = (id: BadgeId) => mine.find((b) => b.id === id);
   const sel = open ? badgeDef(open) : null;
   const selHas = open ? has(open) : undefined;
+  // Ehrenmedaillen: Sobald jemand aus der Gruppe sie hat, wird verraten, wofür und für wen
+  const holders = open && sel?.kind === 'ehre'
+    ? people.flatMap((p) => { const e = (badges[p] ?? []).find((b) => b.id === open); return e ? [{ p, e }] : []; })
+    : [];
   const section = (kind: 'goat' | 'ruhm' | 'schande' | 'ehre', label: string) => (
     <View style={{ marginTop: 12 }}>
       <Text style={s.label}>{label}</Text>
@@ -89,11 +95,16 @@ export function Vitrine({ group, all, todayIso, player }: { group: Group; all: P
       {sel ? (
         <View style={s.info}>
           <Text style={s.infoName}>{sel.name}{selHas && selHas.count > 1 ? ` ×${selHas.count}` : ''}</Text>
-          <Text style={s.infoRule}>{sel.kind === 'ehre' ? 'Wofür es die gibt, bleibt geheim.' : sel.rule}</Text>
-          {!selHas && <Text style={s.small}>Noch nicht geholt.</Text>}
+          <Text style={s.infoRule}>{sel.kind === 'ehre' && !holders.length ? 'Wofür es die gibt, bleibt geheim.' : sel.rule}</Text>
+          {holders.map(({ p, e }) => (
+            <Text key={p} style={s.infoFor}>
+              <Text style={{ fontWeight: '600' }}>{p}</Text>{e.for?.length ? `: ${e.for.map((x) => `${x.name} (${fmtDay(x.day)})`).join(', ')}` : ''}
+            </Text>
+          ))}
+          {!selHas && <Text style={s.small}>{holders.length ? `${who} hat sie noch nicht.` : 'Noch nicht geholt.'}</Text>}
         </View>
       ) : (
-        <Text style={s.small}>Graue Umrisse sind noch zu holen. Antippen zeigt mehr, bei den Ehrenmedaillen nur den Namen.</Text>
+        <Text style={s.small}>Graue Umrisse sind noch zu holen. Antippen zeigt mehr. Ehrenmedaillen verraten erst, wofür es sie gibt, wenn jemand sie geholt hat.</Text>
       )}
     </View>
   );
@@ -172,7 +183,10 @@ export function NewBadgePopup({ group, all, todayIso, player }: { group: Group; 
         </View>
         <Text style={s.popName}>{def.name}{b.count > 1 ? ` ×${b.count}` : ''}</Text>
         {def.line && <Text style={s.popLine}>{def.line}</Text>}
-        {def.kind !== 'ehre' && <Text style={[s.small, { textAlign: 'center' }]}>{def.rule}</Text>}
+        <Text style={[s.small, { textAlign: 'center' }]}>{def.rule}</Text>
+        {def.kind === 'ehre' && b.for?.length ? (
+          <Text style={[s.small, { textAlign: 'center', color: C.ink }]}>Für {b.for.slice(b.before).map((x) => x.name).join(', ') || b.for[b.for.length - 1].name}</Text>
+        ) : null}
         <Pressable onPress={close} style={s.btn}><Text style={s.btnTxt}>{shame ? 'Mit Würde tragen' : 'Stolz annehmen'}</Text></Pressable>
         {queue.length > 1 && <Text style={[s.small, { textAlign: 'center' }]}>Noch {queue.length - 1} weitere</Text>}
       </View>
@@ -195,6 +209,7 @@ const s = StyleSheet.create({
   info: { marginTop: 12, padding: 12, borderRadius: R.key, backgroundColor: 'rgba(21,21,21,0.05)' },
   infoName: { fontSize: 16, fontWeight: '600', color: C.ink },
   infoRule: { fontSize: 14, color: C.ink, marginTop: 2 },
+  infoFor: { fontSize: 14, color: C.ink, marginTop: 6, lineHeight: 19 },
   wallTitle: { fontSize: 17, fontWeight: '600', color: C.ink, marginBottom: 4 },
   wallRow: { flexDirection: 'row', alignItems: 'center', paddingVertical: 8, gap: 10 },
   wallName: { width: 70, fontSize: 15, fontWeight: '600', color: C.ink },
