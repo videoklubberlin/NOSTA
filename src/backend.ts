@@ -198,3 +198,23 @@ export async function deleteMyResult(group: string, day: string): Promise<boolea
   if (inArtifact()) return false;
   try { return await sbRpc('delete_my_result', { ...(await creds()), p_group: group, p_day: day }); } catch { return false; }
 }
+
+// ---------- Schon gezeigte Medaillen (nur Supabase) ----------
+// null: Server nicht erreichbar oder Funktion noch nicht eingerichtet
+export async function loadBadgesSeen(group: string): Promise<Record<string, number> | null> {
+  if (inArtifact()) return null;
+  const run = async () => {
+    const c = await creds();
+    if (!c.p_player) return null;
+    const r = await fetch(`${SUPABASE_URL}/rest/v1/rpc/get_badges_seen`, { method: 'POST', headers: H, body: JSON.stringify({ ...c, p_group: group }) });
+    if (!r.ok) return null;
+    const d = await r.json();
+    return d && typeof d === 'object' ? (d as Record<string, number>) : {};
+  };
+  return withTimeout(run().catch(() => null), 6000, null);
+}
+
+export async function markBadgesSeen(group: string, seen: Record<string, number>): Promise<boolean> {
+  if (inArtifact()) return false;
+  try { return await sbRpc('mark_badges_seen', { ...(await creds()), p_group: group, p_seen: seen }); } catch { return false; }
+}
