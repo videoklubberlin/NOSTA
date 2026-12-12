@@ -12,7 +12,7 @@ export const addDays = (d: Date, n: number) => new Date(d.getFullYear(), d.getMo
 
 export type EditorInfo = {
   allowed: Date[] | 'all';
-  ties: { status: RoundStatus; forDate: Date }[]; // offene Stechen, an denen ich beteiligt bin
+  ties: { status: RoundStatus; forDate: Date }[]; // offene Stechen, an denen ich beteiligt bin (auch wenn ich schon getippt habe und auf die anderen warte)
   refresh: () => void;
   role: EditorRole | null; // warum (nicht) ich auswähle, für den Hinweistext
 };
@@ -47,10 +47,13 @@ export function useEditor(player: Player | null, group: string, today: Date, all
   const refresh = useCallback(() => setTick((t) => t + 1), []);
   const iso = isoDay(today);
 
+  // Beim Wechsel von Spieler, Gruppe oder Tag alten Stand verwerfen. Beim bloßen Neuladen (refresh) nicht:
+  // sonst verschwindet die Stechen-Karte kurz, wird neu aufgebaut und springt wieder auf „Stechen starten“.
+  useEffect(() => { setSt([null, null]); }, [player, group, iso]);
+
   useEffect(() => {
     if (!player || inArtifact() || group !== 'mellon') return;
     let alive = true;
-    setSt([null, null]);
     const load = () => Promise.all([roundStatus(iso, group), roundStatus(isoDay(addDays(today, 1)), group)]).then((r) => { if (alive) setSt(r); });
     load();
     const t = setInterval(load, 30000);
@@ -74,7 +77,7 @@ export function useEditor(player: Player | null, group: string, today: Date, all
 function tiesFor(player: Player, today: Date, st: (RoundStatus | null)[]) {
   const out: { status: RoundStatus; forDate: Date }[] = [];
   st.forEach((s, i) => {
-    if (s?.state === 'tie' && s.tied?.includes(player) && !s.guessed?.includes(player)) out.push({ status: s, forDate: addDays(today, i) });
+    if (s?.state === 'tie' && s.tied?.includes(player)) out.push({ status: s, forDate: addDays(today, i) });
   });
   return out;
 }
