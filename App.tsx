@@ -93,6 +93,12 @@ function Game() {
     }
     // Automatik nur, wenn niemand ausgewählt hat (spart die Abfragen bei Wikipedia)
     const auto = sel.status === 'ok' ? [] : await autoPicksAsync(dayKey(today));
+    let mellonToday: RoundPerson[] | null = null;
+    const mellonPeopleToday = async () => {
+      const all = await loadAllResults('mellon');
+      const hit = Array.isArray(all) ? all.find((x) => x.day === day && (x.people?.length ?? 0) > 0) : undefined;
+      return hit?.people?.length ? hit.people : null;
+    };
     // Auf einem anderen Gerät gespielt: die Runde aus der Datenbank übernehmen, statt sie neu anzubieten
     const mineOnServer = Array.isArray(server) ? server.find((x) => x.day === day && x.player === who && (x.guesses?.length ?? 0) > 0) : undefined;
     if ((!r || r.guesses.length === 0) && mineOnServer) {
@@ -107,6 +113,13 @@ function Game() {
       setResult(r);
       const open = !r.finished && !!r.guesses[r.guesses.length - 1]?.pending;
       setScreen(goAdmin ? 'admin' : r.finished ? 'summary' : open ? 'question' : 'home');
+    } else if (gg !== 'mellon' && sel.status !== 'ok' && (mellonToday = await mellonPeopleToday())) {
+      // Keine Auswahl, aber MELLON spielt heute schon die automatische Runde (z. B. weil das Stechen offen ist):
+      // dann ist keine Auswahl mehr möglich, also spielt die Gruppe genau dieselben Personen wie MELLON
+      const fresh = roundFor(today, null, auto);
+      setPeople(mellonToday.map((p) => fresh.find((f) => f.id === p.id) ?? ({ desc: '', german: true, ...p } as Person)));
+      setResult({ day, guesses: [], points: [], finished: false });
+      setScreen(goAdmin ? 'admin' : 'home');
     } else if (gg !== 'mellon' && sel.status !== 'ok') {
       // Testgruppen spielen erst, wenn die Redaktion die Personen für heute festgelegt hat
       setPeople([]);
