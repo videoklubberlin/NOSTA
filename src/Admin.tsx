@@ -26,6 +26,7 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
   const [sex, setSex] = useState<'alle' | 'm' | 'w'>('alle');
   const [sortBy, setSortBy] = useState<'' | 'views' | 'links'>(''); // leer = Mischung
   const [showForm, setShowForm] = useState(false);
+  const [confirm, setConfirm] = useState(false); // Nachfrage vor dem Loggen
   const [live, setLive] = useState<Person[] | 'loading'>('loading');
   const [limit, setLimit] = useState(60);
   const [views, setViews] = useState<Views | null>(null);
@@ -87,6 +88,7 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
   };
 
   const save = async () => {
+    setConfirm(false);
     setStatus('saving');
     // Alle ausgewählten Personen, die nicht in den mitgelieferten Daten stehen, werden komplett gespeichert
     const known = new Set(candidatesFor(key).map((p) => p.id));
@@ -102,8 +104,8 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
   };
 
   const statusText: Record<Status, string> = {
-    loading: 'Lade …', auto: 'Noch nicht festgelegt', saved: 'Gespeichert, gilt für alle Spieler',
-    dirty: 'Ungespeicherte Änderungen', saving: 'Speichere …', error: 'Speichern hat nicht geklappt, bitte nochmal',
+    loading: 'Lade …', auto: 'Noch nicht geloggt, das Quiz wartet auf deine Auswahl', saved: 'Geloggt. Das Quiz ist für alle freigegeben.',
+    dirty: 'Noch nicht geloggt', saving: 'Speichere …', error: 'Speichern hat nicht geklappt, bitte nochmal',
     offline: 'Keine Verbindung zur Datenbank. Bitte später nochmal versuchen.',
   };
 
@@ -150,13 +152,21 @@ export default function Admin({ today, group = 'mellon', onClose, allowed = 'all
         <Pressable onPress={() => { setIds(visible.slice(0, ROUND_SIZE).map((p) => p.id)); setStatus('dirty'); }} style={s.ghostBtn}>
           <Text style={s.ghostTxt}>Automatische Auswahl (nach Popularität)</Text>
         </Pressable>
-        <Text style={s.small}>Hakt die obersten {ROUND_SIZE} der Liste unten an, so wie sie gerade gefiltert und sortiert ist. Danach kannst du noch tauschen und dann speichern.</Text>
-        <Pressable onPress={save} disabled={status === 'saving' || ids.length === 0 || !backendAvailable()}
-          style={[s.btn, (status === 'saving' || ids.length === 0 || !backendAvailable()) && { backgroundColor: C.grey }]}>
-          <Text style={s.btnTxt}>Auswahl speichern</Text>
-        </Pressable>
+        <Text style={s.small}>Hakt die obersten {ROUND_SIZE} der Liste unten an, so wie sie gerade gefiltert und sortiert ist. Danach kannst du noch tauschen und dann loggen.</Text>
+        {!confirm ? (
+          <Pressable onPress={() => setConfirm(true)} disabled={status === 'saving' || status === 'saved' || ids.length === 0 || !backendAvailable()}
+            style={[s.btn, { backgroundColor: C.gold }, (status === 'saving' || status === 'saved' || ids.length === 0 || !backendAvailable()) && { backgroundColor: C.grey }]}>
+            <Text style={[s.btnTxt, { color: C.ink }]}>{status === 'saved' ? 'Auswahl geloggt ✓' : 'Auswahl loggen'}</Text>
+          </Pressable>
+        ) : (
+          <View style={s.confirm}>
+            <Text style={s.confirmTxt}>{`Auswahl mit ${ids.length} ${ids.length === 1 ? 'Person' : 'Personen'} loggen? Danach startet das Quiz für alle.`}</Text>
+            <Pressable onPress={save} style={[s.btn, { backgroundColor: C.gold }]}><Text style={[s.btnTxt, { color: C.ink }]}>Ja, Auswahl loggen</Text></Pressable>
+            <Pressable onPress={() => setConfirm(false)} style={s.linkBtn}><Text style={s.link}>Abbrechen, weiter auswählen</Text></Pressable>
+          </View>
+        )}
         {status === 'saved' && (
-          <Pressable onPress={resetAuto} style={s.linkBtn}><Text style={s.link}>Gespeicherte Auswahl löschen</Text></Pressable>
+          <Pressable onPress={resetAuto} style={s.linkBtn}><Text style={s.link}>Geloggte Auswahl zurücknehmen</Text></Pressable>
         )}
         <Text style={s.small}>Die Reihenfolge im Spiel wird jeden Tag gemischt. Spieler, die heute schon gespielt haben, behalten ihre Runde.</Text>
       </View>
@@ -266,6 +276,8 @@ function AddForm({ dayKey: key, onAdd }: { dayKey: string; onAdd: (p: Person) =>
 }
 
 const s = StyleSheet.create({
+  confirm: { marginTop: 12, padding: 14, borderRadius: R.ctl, borderWidth: 1.5, borderColor: C.gold },
+  confirmTxt: { fontSize: 16, color: C.ink, lineHeight: 22 },
   top: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 },
   h1: { fontSize: 32, fontWeight: '600', color: C.ink },
   h2: { fontSize: 19, fontWeight: '600', color: C.ink },

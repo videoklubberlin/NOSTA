@@ -17,7 +17,7 @@ export type EditorInfo = {
   role: EditorRole | null; // warum (nicht) ich auswähle, für den Hinweistext
 };
 
-export type EditorRole = { kind: 'best' | 'second' | 'blocked'; forToday: boolean };
+export type EditorRole = { kind: 'best' | 'second' | 'blocked' | 'override'; forToday: boolean };
 
 // Wer war am Vortag vorn, und wurde jemand übersprungen, weil er schon die letzte Runde gewählt hat?
 function rolesFor(player: Player, today: Date, st: (RoundStatus | null)[], all: PlayerResult[] | null): EditorRole | null {
@@ -25,6 +25,7 @@ function rolesFor(player: Player, today: Date, st: (RoundStatus | null)[], all: 
     const s = st[i];
     if (!s) continue;
     const d = addDays(today, i);
+    if (s.override && s.pickers?.includes(player)) return { kind: 'override', forToday: i === 0 };
     if (all?.some((r) => r.day === isoDay(d))) continue; // schon gestartet
     const prev = isoDay(addDays(d, -1));
     const tot: Record<string, number> = {};
@@ -69,7 +70,7 @@ export function useEditor(player: Player | null, group: string, today: Date, all
   [today, addDays(today, 1)].forEach((d, i) => {
     const s = st[i];
     const started = !!all?.some((r) => r.day === isoDay(d));
-    if (s?.state === 'picker' && s.pickers?.includes(player) && !started) allowed.push(d);
+    if (s?.state === 'picker' && s.pickers?.includes(player) && (!started || s.override)) allowed.push(d);
   });
   return { allowed, ties: tiesFor(player, today, st), refresh, role };
 }

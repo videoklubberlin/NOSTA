@@ -7,7 +7,7 @@ import {
   ageAtDeath, ageToday, berlinToday, birthdayEstimate, dayKey, fmtDate, Guess, hint, isoDay, Person, roundFor, score,
 } from './src/game';
 import { DayResult, loadDay, saveDay } from './src/storage';
-import { canEdit, deleteMyResult, inArtifact, loadAllResults, loadSelection, PlayerResult, RoundPerson, saveResult } from './src/backend';
+import { canEdit, deleteMyResult, inArtifact, loadAllResults, loadSelection, PlayerResult, RoundPerson, roundStatus, saveResult } from './src/backend';
 import { ADMIN, useEditor, EditorRole } from './src/editor';
 import Tiebreak from './src/Tiebreak';
 import { autoPicksAsync } from './src/wikidata';
@@ -94,6 +94,18 @@ function Game() {
     // Automatik nur, wenn niemand ausgewählt hat (spart die Abfragen bei Wikipedia)
     const auto = sel.status === 'ok' ? [] : await autoPicksAsync(dayKey(today));
     let mellonToday: RoundPerson[] | null = null;
+    // Steht für heute fest, wer auswählt, und hat noch niemand geloggt? Dann wartet MELLON, statt die Automatik zu spielen.
+    // (Ohne Freischaltung nur, solange heute noch keiner gespielt hat, sonst darf ohnehin niemand mehr auswählen.)
+    let waitForPicker = false;
+    // Gilt auch für die anderen Gruppen, die ja die MELLON-Auswahl spielen.
+    if (sel.status === 'none') {
+      const st = await roundStatus(isoDay(today), 'mellon');
+      if (st?.state === 'picker') {
+        const mel = gg === 'mellon' ? server : await loadAllResults('mellon');
+        const started = Array.isArray(mel) && mel.some((x) => x.day === day);
+        waitForPicker = !!st.override || !started;
+      }
+    }
     const mellonPeopleToday = async () => {
       const all = await loadAllResults('mellon');
       const hit = Array.isArray(all) ? all.find((x) => x.day === day && (x.people?.length ?? 0) > 0) : undefined;
@@ -113,6 +125,10 @@ function Game() {
       setResult(r);
       const open = !r.finished && !!r.guesses[r.guesses.length - 1]?.pending;
       setScreen(goAdmin ? 'admin' : r.finished ? 'summary' : open ? 'question' : 'home');
+    } else if (waitForPicker) {
+      setPeople([]);
+      setResult({ day, guesses: [], points: [], finished: false });
+      setScreen(goAdmin ? 'admin' : 'home');
     } else if (gg !== 'mellon' && sel.status !== 'ok' && (mellonToday = await mellonPeopleToday())) {
       // Keine Auswahl, aber MELLON spielt heute schon die automatische Runde (z. B. weil das Stechen offen ist):
       // dann ist keine Auswahl mehr möglich, also spielt die Gruppe genau dieselben Personen wie MELLON
@@ -402,6 +418,9 @@ function Login({ onLogin }: { onLogin: (p: Player, pw: string, g: GroupId) => vo
 function editorNote(role: EditorRole | null, admin: boolean, king: boolean): string | null {
   if (!role) return admin ? (king ? 'Als Admin dürfen Eure Geschätztheit jederzeit auswählen.' : 'Als Admin darfst du jederzeit auswählen.') : null;
   const [g, h] = role.forToday ? ['gestern', 'heute'] : ['heute', 'morgen'];
+  if (role.kind === 'override') return king
+    ? `Eure Geschätztheit wurden für ${h} zur Auswahl freigeschaltet. Das Quiz beginnt, sobald Ihr die Auswahl geloggt habt.`
+    : `Du bist für ${h} zur Auswahl freigeschaltet. Das Quiz startet, sobald du deine Auswahl geloggt hast.`;
   if (role.kind === 'best') return king
     ? `Eure Geschätztheit waren ${g} unübertroffen und bestimmen daher, wer ${h} vor den Thron tritt.`
     : `Du warst ${g} der Beste, deshalb wählst du die Geburtstagskinder für ${h} aus.`;
