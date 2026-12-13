@@ -173,6 +173,7 @@ export type RoundStatus = {
   state: 'open' | 'none' | 'picker' | 'tie';
   pickers?: string[]; tied?: string[]; skipped?: string | null; day?: string;
   person?: TiePerson; guessed?: string[];
+  override?: boolean; // von Robin per Hand freigeschaltet
   tiebreak?: { person: TiePerson; guesses: Record<string, number | null>; tied: string[] };
 };
 
