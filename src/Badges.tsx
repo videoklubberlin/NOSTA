@@ -89,11 +89,11 @@ export function Vitrine({ group, all, todayIso, player }: { group: Group; all: P
       {sel ? (
         <View style={s.info}>
           <Text style={s.infoName}>{sel.name}{selHas && selHas.count > 1 ? ` ×${selHas.count}` : ''}</Text>
-          <Text style={s.infoRule}>{sel.kind === 'ehre' ? 'Wofür es die gibt, bleibt geheim.' : sel.rule}</Text>
+          <Text style={s.infoRule}>{sel.kind === 'ehre' && !selHas ? 'Wofür es die gibt, bleibt geheim, bis man sie hat.' : sel.rule}</Text>
           {!selHas && <Text style={s.small}>Noch nicht geholt.</Text>}
         </View>
       ) : (
-        <Text style={s.small}>Graue Umrisse sind noch zu holen. Antippen zeigt mehr, bei den Ehrenmedaillen nur den Namen.</Text>
+        <Text style={s.small}>Graue Umrisse sind noch zu holen. Antippen zeigt mehr. Bei Ehrenmedaillen erfährt man erst, wofür es sie gibt, wenn man sie hat.</Text>
       )}
     </View>
   );
@@ -172,7 +172,7 @@ export function NewBadgePopup({ group, all, todayIso, player }: { group: Group; 
         </View>
         <Text style={s.popName}>{def.name}{b.count > 1 ? ` ×${b.count}` : ''}</Text>
         {def.line && <Text style={s.popLine}>{def.line}</Text>}
-        {def.kind !== 'ehre' && <Text style={[s.small, { textAlign: 'center' }]}>{def.rule}</Text>}
+        <Text style={[s.small, { textAlign: 'center' }]}>{def.rule}</Text>
         <Pressable onPress={close} style={s.btn}><Text style={s.btnTxt}>{shame ? 'Mit Würde tragen' : 'Stolz annehmen'}</Text></Pressable>
         {queue.length > 1 && <Text style={[s.small, { textAlign: 'center' }]}>Noch {queue.length - 1} weitere</Text>}
       </View>
